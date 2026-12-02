@@ -151,7 +151,7 @@ def telecharger_modele(
 @router.post("/analyser", response_model=ImportAnalyseOut, status_code=status.HTTP_201_CREATED)
 async def analyser_fichier(
     dossier_id: int = Form(..., description="Dossier client cible"),
-    type_import: str = Form(..., description="etablissements | salaries | contrats"),
+    type_import: str = Form(..., description="etablissements | salaries | contrats | cumuls | cumuls_salaries"),
     fichier: UploadFile = File(..., description="Fichier .xlsx, .xlsm ou .csv"),
     mapping: str | None = Form(None, description="Mapping JSON colonne canonique -> colonne du fichier"),
     db: Session = Depends(get_db),

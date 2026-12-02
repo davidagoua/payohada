@@ -92,7 +92,7 @@ class ImportDonneesTests(unittest.TestCase):
         r = client.get(f"{API}/imports/types", headers=self.entetes)
         self.assertEqual(r.status_code, 200, r.text[:300])
         codes = {item["code"] for item in r.json()}
-        self.assertEqual(codes, {"etablissements", "salaries", "contrats", "cumuls"})
+        self.assertEqual(codes, {"etablissements", "salaries", "contrats", "cumuls", "cumuls_salaries"})
 
     # ── établissements ───────────────────────────────────────────────────
 
@@ -307,6 +307,77 @@ class ImportDonneesTests(unittest.TestCase):
         entetes = [cellule.value for cellule in next(classeur["Données"].iter_rows(max_row=1))]
         self.assertIn("Code cumul *", entetes)
         self.assertIn("Année *", entetes)
+
+    # ── cumuls salariés (une ligne par salarié) ──────────────────────────
+
+    def test_import_des_cumuls_salaries_en_colonnes(self):
+        # Format du modèle client : en-têtes libres, colonne en double et cellule parasite.
+        entetes = ["Code établissement *", "Matricule salarié *", "N° contrat (facultatif)", "Année *",
+                   "salaire brut", "salaire brut", "brut imp", "brut conges", "jours",
+                   "ibs", "ricf", "cmu", "cot retraite", "", "", "", ""]
+        mat = self.t["salarie"].matricule
+        lignes = [
+            [self.etab.code, mat, None, 2026, 9703851, None, 9500000, None, 220,
+             450000, None, 6000, 600000, None, None, None, None],
+            [None] * 16 + ["ours "],
+        ]
+        analyse = self._analyser("cumuls_salaries", fichier_xlsx(entetes, lignes))
+        self.assertEqual(analyse.status_code, 201, analyse.text[:500])
+        corps = analyse.json()
+        self.assertEqual(corps["job"]["lignes_valides"], 1, corps)
+        self.assertEqual(corps["job"]["lignes_erreurs"], 0, corps)
+        r = self._executer(corps["job"]["id"])
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertEqual(r.json()["crees"], 1)
+        reprises = {item.code: item for item in self.db.query(M.VariableRepriseDossier).all()}
+        self.assertEqual(set(reprises), {"CUMUL_BRUT", "CUMUL_BRUT_IMPOSABLE", "CUMUL_JOURS",
+                                         "CUMUL_IBS", "CUMUL_CMU", "CUMUL_RETRAITE"})
+        self.assertEqual(reprises["CUMUL_BRUT"].valeur, 9703851)
+        self.assertEqual(reprises["CUMUL_BRUT"].annee, "2026")
+        self.assertEqual(reprises["CUMUL_RETRAITE"].valeur, 600000)
+
+        # Réimport : mise à jour des cumuls fournis, les autres restent intacts.
+        analyse2 = self._analyser("cumuls_salaries", fichier_xlsx(
+            ["Code établissement", "Matricule salarié", "Année", "Salaire brut", "RICF"],
+            [[self.etab.code, mat, "2026", 9800000, 12000]],
+        )).json()
+        r2 = self._executer(analyse2["job"]["id"])
+        self.assertEqual(r2.status_code, 200, r2.text[:300])
+        self.assertEqual(r2.json()["crees"], 1)  # RICF est nouveau
+        self.db.expire_all()
+        reprises = {item.code: item for item in self.db.query(M.VariableRepriseDossier).all()}
+        self.assertEqual(reprises["CUMUL_BRUT"].valeur, 9800000)
+        self.assertEqual(reprises["CUMUL_RICF"].valeur, 12000)
+        self.assertEqual(reprises["CUMUL_IBS"].valeur, 450000)
+
+    def test_cumuls_salaries_erreurs(self):
+        mat = self.t["salarie"].matricule
+        contenu = fichier_xlsx(
+            ["Code établissement", "Matricule salarié", "Année", "Salaire brut", "IBS"],
+            [
+                [self.etab.code, mat, "2026", None, None],      # aucun cumul
+                [self.etab.code, "INCONNU", "2026", 1000, None],  # contrat introuvable
+                [self.etab.code, mat, "2026", -5, None],          # négatif
+                [self.etab.code, mat, "2026", 1000, 10],          # valide
+                [self.etab.code, mat, "2026", 2000, None],        # doublon
+            ],
+        )
+        corps = self._analyser("cumuls_salaries", contenu).json()
+        self.assertEqual(corps["job"]["lignes_valides"], 1)
+        self.assertEqual(corps["job"]["lignes_erreurs"], 4)
+        messages = " | ".join(e["message"] for e in corps["erreurs"])
+        self.assertIn("Aucun cumul renseigné", messages)
+        self.assertIn("Contrat introuvable", messages)
+        self.assertIn("négative", messages)
+        self.assertIn("déjà présent", messages)
+
+    def test_modele_cumuls_salaries_contient_les_colonnes(self):
+        r = client.get(f"{API}/imports/modeles/cumuls_salaries", headers=self.entetes)
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        classeur = load_workbook(io.BytesIO(r.content), read_only=True)
+        entetes = [cellule.value for cellule in next(classeur["Données"].iter_rows(max_row=1))]
+        for attendu in ("Matricule salarié *", "Année *", "Salaire brut", "Brut imposable", "IBS", "Cotisation retraite"):
+            self.assertIn(attendu, entetes)
 
     # ── mapping et CSV ───────────────────────────────────────────────────
 

@@ -61,6 +61,25 @@ CODES_CUMUL_REPRISE = (
     "CUMUL_ABSENCES",
 )
 
+#: Format « cumuls salariés » : une ligne par salarié, une colonne par cumul.
+#: (clé du champ, code de reprise, libellé de colonne, alias reconnus)
+COLONNES_CUMULS_SALARIES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    ("cumul_brut", "CUMUL_BRUT", "Salaire brut", ("salaire brut", "brut", "cumul brut", "brut total")),
+    ("cumul_brut_cnps", "CUMUL_BRUT_CNPS", "Brut CNPS", ("brut cnps", "salaire brut cnps", "brut cotisable", "salaire cotisable", "cumul brut cnps")),
+    ("cumul_brut_imposable", "CUMUL_BRUT_IMPOSABLE", "Brut imposable", ("brut imp", "brut imposable", "salaire brut imposable", "salaire imposable", "imposable", "cumul brut imposable")),
+    ("cumul_brut_conges", "CUMUL_BRUT_CONGES", "Brut congés", ("brut conges", "brut conge", "brut cp", "base conges", "cumul brut conges")),
+    ("cumul_jours", "CUMUL_JOURS", "Jours", ("jours", "jours travailles", "nombre de jours", "nb jours", "cumul jours")),
+    ("cumul_ibs", "CUMUL_IBS", "IBS", ("ibs", "its", "impot", "cumul ibs")),
+    ("cumul_ricf", "CUMUL_RICF", "RICF", ("ricf", "cumul ricf")),
+    ("cumul_cmu", "CUMUL_CMU", "CMU", ("cmu", "cumul cmu")),
+    ("cumul_retraite", "CUMUL_RETRAITE", "Cotisation retraite", ("cot retraite", "cotisation retraite", "retraite", "cnps retraite", "cumul retraite")),
+    ("cumul_heures", "CUMUL_HEURES", "Heures", ("heures", "heures travaillees", "nb heures", "cumul heures")),
+    ("cumul_heures_supp", "CUMUL_HEURES_SUPP", "Heures supplémentaires", ("heures supplementaires", "heures supp", "heures sup", "hs", "cumul heures supp")),
+    ("cumul_absences", "CUMUL_ABSENCES", "Absences", ("absences", "jours absence", "jours d absence", "cumul absences")),
+)
+CODE_PAR_CHAMP_CUMUL = {cle: code for cle, code, _libelle, _aliases in COLONNES_CUMULS_SALARIES}
+LIBELLE_PAR_CHAMP_CUMUL = {cle: libelle for cle, _code, libelle, _aliases in COLONNES_CUMULS_SALARIES}
+
 NAVY = "01173A"
 GREEN = "177B36"
 
@@ -148,6 +167,16 @@ CHAMPS: dict[str, tuple[Champ, ...]] = {
         Champ("valeur", "Valeur", True, "3500000", _aliases("Valeur", "montant", "cumul valeur")),
         Champ("libelle", "Libellé (facultatif)", False, "Cumul brut 2025", _aliases("Libellé (facultatif)", "libelle", "libellé")),
     ),
+    "cumuls_salaries": (
+        Champ("etablissement_code", "Code établissement", True, "ETB01", _aliases("Code établissement", "code etablissement", "code etb", "etablissement")),
+        Champ("matricule", "Matricule salarié", True, "M0001", _aliases("Matricule salarié", "matricule", "matricule salarie")),
+        Champ("numero_contrat", "N° contrat (facultatif)", False, "C0001", _aliases("N° contrat (facultatif)", "numero contrat", "contrat")),
+        Champ("annee", "Année", True, "2026", _aliases("Année", "annee", "exercice")),
+        *(
+            Champ(cle, libelle, False, "", _aliases(libelle, *aliases), f"Cumul {code}. Laissez vide si non repris.")
+            for cle, code, libelle, aliases in COLONNES_CUMULS_SALARIES
+        ),
+    ),
 }
 
 TYPES_LIBELLES = {
@@ -155,6 +184,7 @@ TYPES_LIBELLES = {
     "salaries": "Salariés",
     "contrats": "Contrats",
     "cumuls": "Cumuls de reprise",
+    "cumuls_salaries": "Cumuls salariés (en colonnes)",
 }
 
 TYPES_DESCRIPTIONS = {
@@ -162,6 +192,7 @@ TYPES_DESCRIPTIONS = {
     "salaries": "Fiches du personnel : identité, situation familiale, coordonnées, IBAN. L'établissement doit exister.",
     "contrats": "Contrats de travail : classification, dates, rémunération. Le salarié et l'établissement doivent exister.",
     "cumuls": "Cumuls de paie repris de l'ancien logiciel pour une bascule en cours d'année (brut, CNPS, ITS, congés, heures…).",
+    "cumuls_salaries": "Cumuls de reprise sur une ligne par salarié : une colonne par cumul (brut, brut imposable, IBS, RICF, CMU, retraite, jours…).",
 }
 
 
@@ -372,6 +403,7 @@ PARSEURS_CHAMPS = {
     "cumuls": {
         "valeur": "decimal",
     },
+    "cumuls_salaries": {cle: "decimal" for cle in CODE_PAR_CHAMP_CUMUL},
     "contrats": {
         "type_contrat_travail": "type_contrat",
         "statut_professionnel": "statut_professionnel",
@@ -476,7 +508,10 @@ def _mapping_automatique(type_import: str, entetes: list[str]) -> dict[str, int]
 def construire_mapping(type_import: str, entetes: list[str], mapping_override: Optional[dict[str, str]] = None) -> tuple[dict[str, int], list[str]]:
     mapping = _mapping_automatique(type_import, entetes)
     if mapping_override:
-        index_par_entete = {_normaliser_entete(entete): index for index, entete in enumerate(entetes)}
+        # En cas d'en-têtes en double, on retient la première occurrence (comme le mapping automatique).
+        index_par_entete: dict[str, int] = {}
+        for index, entete in enumerate(entetes):
+            index_par_entete.setdefault(_normaliser_entete(entete), index)
         for cle, source in mapping_override.items():
             if cle not in {champ.cle for champ in CHAMPS[type_import]}:
                 continue
@@ -738,11 +773,79 @@ def _valider_cumuls(db: Session, dossier: Dossier, lignes: list[dict], mapping: 
     return valides, erreurs
 
 
+def _ligne_vide(ligne: list[Any], mapping: dict[str, int]) -> bool:
+    """Vrai si aucune colonne reconnue n'est renseignée (cellule parasite hors tableau)."""
+    for index in mapping.values():
+        valeur = ligne[index] if index < len(ligne) else None
+        if valeur is not None and not (isinstance(valeur, str) and not valeur.strip()):
+            return False
+    return True
+
+
+def _valider_cumuls_salaries(db: Session, dossier: Dossier, lignes: list[dict], mapping: dict[str, int]) -> tuple[list[dict], list[dict]]:
+    erreurs: list[dict] = []
+    valides: list[dict] = []
+    contrats = _contrats_du_dossier(db, dossier)
+    vus: dict[tuple[int, str], int] = {}
+    colonnes_cumul = [cle for cle in CODE_PAR_CHAMP_CUMUL if cle in mapping]
+    for index, ligne in enumerate(lignes, start=2):
+        if _ligne_vide(ligne, mapping):
+            continue
+        avant = len(erreurs)
+        donnees = _normaliser_ligne("cumuls_salaries", ligne, mapping, index, erreurs)
+        if len(erreurs) > avant:
+            continue
+        code_etab = str(donnees.get("etablissement_code") or "").strip()
+        matricule = str(donnees.get("matricule") or "").strip()
+        numero = str(donnees.get("numero_contrat") or "").strip() or None
+        annee = str(donnees.get("annee") or "").strip()
+
+        if not re.fullmatch(r"\d{4}", annee):
+            erreurs.append(_erreur(index, "Année", "Année invalide (attendu AAAA).", annee))
+            continue
+        if not 2000 <= int(annee) <= 2100:
+            erreurs.append(_erreur(index, "Année", "Année hors plage attendue (2000-2100).", annee))
+            continue
+        renseignes = [cle for cle in colonnes_cumul if donnees.get(cle) is not None]
+        if not renseignes:
+            erreurs.append(_erreur(index, "Cumuls", "Aucun cumul renseigné sur cette ligne.", None))
+            continue
+        negatifs = [cle for cle in renseignes if donnees[cle] < 0]
+        if negatifs:
+            for cle in negatifs:
+                erreurs.append(_erreur(index, LIBELLE_PAR_CHAMP_CUMUL[cle], "La valeur ne peut pas être négative.", donnees[cle]))
+            continue
+        contrat = _trouver_contrat_cumul(contrats, code_etab, matricule, numero)
+        if contrat is None:
+            erreurs.append(_erreur(
+                index,
+                "Matricule salarié",
+                "Contrat introuvable pour ce salarié (vérifiez le code établissement, le matricule et le n° de contrat).",
+                matricule,
+            ))
+            continue
+        cle = (contrat.id, annee)
+        if cle in vus:
+            erreurs.append(_erreur(
+                index,
+                "Matricule salarié",
+                f"Ce salarié est déjà présent pour {annee} dans le fichier (ligne {vus[cle]}).",
+                matricule,
+            ))
+            continue
+        vus[cle] = index
+        donnees["annee"] = annee
+        donnees["_contrat_id"] = contrat.id
+        valides.append(donnees)
+    return valides, erreurs
+
+
 VALIDATEURS = {
     "etablissements": _valider_etablissements,
     "salaries": _valider_salaries,
     "contrats": _valider_contrats,
     "cumuls": _valider_cumuls,
+    "cumuls_salaries": _valider_cumuls_salaries,
 }
 
 
@@ -943,6 +1046,27 @@ def _appliquer_contrat(db: Session, dossier: Dossier, donnees: dict) -> bool:
     return cree
 
 
+def _upsert_reprise(db: Session, contrat_id: int, code: str, annee: str, valeur: float,
+                    libelle: Optional[str]) -> bool:
+    reprise = (
+        db.query(VariableRepriseDossier)
+        .filter(
+            VariableRepriseDossier.contrat_id == contrat_id,
+            VariableRepriseDossier.code == code,
+            VariableRepriseDossier.annee == annee,
+        )
+        .first()
+    )
+    cree = reprise is None
+    if reprise is None:
+        reprise = VariableRepriseDossier(contrat_id=contrat_id, code=code, annee=annee, valeur=0.0)
+        db.add(reprise)
+        db.flush()
+    reprise.valeur = float(valeur or 0)
+    reprise.libelle = libelle or reprise.libelle
+    return cree
+
+
 def _appliquer_cumul(db: Session, dossier: Dossier, donnees: dict) -> bool:
     contrats = _contrats_du_dossier(db, dossier)
     contrat = _trouver_contrat_cumul(
@@ -955,27 +1079,32 @@ def _appliquer_cumul(db: Session, dossier: Dossier, donnees: dict) -> bool:
         raise ValueError("Contrat introuvable.")
     code = str(donnees["code"]).strip().upper()
     annee = str(donnees["annee"]).strip()
-    reprise = (
-        db.query(VariableRepriseDossier)
-        .filter(
-            VariableRepriseDossier.contrat_id == contrat.id,
-            VariableRepriseDossier.code == code,
-            VariableRepriseDossier.annee == annee,
-        )
-        .first()
+    return _upsert_reprise(db, contrat.id, code, annee, donnees.get("valeur") or 0, donnees.get("libelle"))
+
+
+def _appliquer_cumuls_salarie(db: Session, dossier: Dossier, donnees: dict) -> bool:
+    """Une ligne = un salarié : chaque colonne renseignée devient un cumul de reprise.
+
+    Les cellules vides ne touchent pas aux cumuls existants. Retourne vrai si au
+    moins un cumul a été créé (sinon la ligne compte comme une mise à jour).
+    """
+    contrats = _contrats_du_dossier(db, dossier)
+    contrat = _trouver_contrat_cumul(
+        contrats,
+        str(donnees["etablissement_code"]).strip(),
+        str(donnees["matricule"]).strip(),
+        str(donnees.get("numero_contrat") or "").strip() or None,
     )
-    cree = reprise is None
-    if reprise is None:
-        reprise = VariableRepriseDossier(
-            contrat_id=contrat.id,
-            code=code,
-            annee=annee,
-            valeur=0.0,
-        )
-        db.add(reprise)
-        db.flush()
-    reprise.valeur = float(donnees.get("valeur") or 0)
-    reprise.libelle = donnees.get("libelle") or reprise.libelle
+    if contrat is None:
+        raise ValueError("Contrat introuvable.")
+    annee = str(donnees["annee"]).strip()
+    cree = False
+    for cle, code in CODE_PAR_CHAMP_CUMUL.items():
+        valeur = donnees.get(cle)
+        if valeur is None:
+            continue
+        libelle = f"Reprise {annee} — {LIBELLE_PAR_CHAMP_CUMUL[cle]}"
+        cree = _upsert_reprise(db, contrat.id, code, annee, valeur, libelle) or cree
     return cree
 
 
@@ -984,6 +1113,7 @@ APPLIQUER = {
     "salaries": _appliquer_salarie,
     "contrats": _appliquer_contrat,
     "cumuls": _appliquer_cumul,
+    "cumuls_salaries": _appliquer_cumuls_salarie,
 }
 
 
@@ -1062,7 +1192,11 @@ def generer_modele(type_import: str) -> bytes:
         aide.cell(row=index, column=2, value=("Obligatoire. " if champ.obligatoire else "") + (champ.aide or "Facultatif."))
         aide.cell(row=index, column=3, value=champ.exemple)
     aide.cell(row=len(champs) + 7, column=1, value="Rappels").font = Font(bold=True, color=GREEN)
-    aide.cell(row=len(champs) + 8, column=1, value="• Une ligne = un enregistrement. Ne modifiez pas la ligne d'en-tête.")
+    if type_import == "cumuls_salaries":
+        rappel_ligne = "• Une ligne = un salarié pour une année ; une colonne par cumul. Laissez vide un cumul non repris."
+    else:
+        rappel_ligne = "• Une ligne = un enregistrement. Ne modifiez pas la ligne d'en-tête."
+    aide.cell(row=len(champs) + 8, column=1, value=rappel_ligne)
     aide.cell(row=len(champs) + 9, column=1, value="• Les dates s'écrivent AAAA-MM-JJ (ou JJ/MM/AAAA).")
     aide.cell(row=len(champs) + 10, column=1, value="• Les montants sont en FCFA, sans espace ni devise.")
     aide.cell(row=len(champs) + 11, column=1, value="• Importez d'abord les établissements, puis les salariés, puis les contrats.")

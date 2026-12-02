@@ -31,9 +31,21 @@ const erreurAnalyse = ref('')
 const erreurExecution = ref('')
 const diagnostic = ref(null)
 
+const typeCourant = computed(() =>
+  typesImport.value.find(item => item.code === (analyse.value?.job?.type_import || typeSelectionne.value)) || null
+)
+
 const champsCourants = computed(() => typeCourant.value?.champs || [])
 
-const champsAffiches = computed(() => champsCourants.value.slice(0, 7))
+// Aperçu : seules les colonnes réellement renseignées (utile pour les imports
+// « en colonnes » comme les cumuls salariés, qui comptent une douzaine de champs).
+const champsAffiches = computed(() => {
+  const lignes = analyse.value?.apercu || []
+  const renseignes = champsCourants.value.filter(champ =>
+    lignes.some(ligne => ligne[champ.cle] !== undefined && ligne[champ.cle] !== null && ligne[champ.cle] !== '')
+  )
+  return (renseignes.length ? renseignes : champsCourants.value).slice(0, 12)
+})
 
 const champsManquantsAvecCle = computed(() => {
   if (!analyse.value?.champs_manquants?.length) return []
@@ -378,7 +390,7 @@ onMounted(async () => {
     <!-- Choix du type -->
     <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
       <h2 class="text-sm font-bold text-navy-900 uppercase tracking-wider mb-4">Type de données</h2>
-      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <button
           v-for="type in typesImport"
           :key="type.code"
@@ -414,7 +426,7 @@ onMounted(async () => {
           Télécharger le modèle Excel
         </button>
         <p class="text-xs text-slate-500">
-          Importez d'abord les établissements, puis les salariés, puis les contrats.
+          Importez d'abord les établissements, puis les salariés, puis les contrats, et enfin les cumuls.
         </p>
       </div>
     </div>
