@@ -19,25 +19,21 @@ Principes retenus :
 * l'assiette **CNPS** retient la valeur réelle : elle est saisie séparément,
   pour ne pas assimiler la règle fiscale à la règle sociale.
 
-Module pur, sans dépendance à la base ni à la session HTTP.
+Le calcul est exécuté par le moteur de paie (sidecar Go, gRPC) : ce module
+en expose l'interface Python historique et les référentiels (constantes,
+libellés) utilisés par les schémas et l'interface.
 """
 from dataclasses import dataclass, field
 from typing import Optional
+
+from app.moteur import appeler, pb
 
 # ─────────────────────────────────────────────
 #  BARÈME LOGEMENT (nombre de pièces → montants mensuels)
 # ─────────────────────────────────────────────
 
-#: `nb_pieces` (7 = 7 et plus) → (logement, mobilier, électricité, eau).
-BAREME_LOGEMENT: dict[int, tuple[float, float, float, float]] = {
-    1: (60_000, 10_000, 10_000, 10_000),
-    2: (80_000, 20_000, 20_000, 15_000),
-    3: (160_000, 40_000, 30_000, 20_000),
-    4: (300_000, 60_000, 40_000, 30_000),
-    5: (480_000, 80_000, 50_000, 40_000),
-    6: (600_000, 100_000, 60_000, 50_000),
-    7: (800_000, 150_000, 70_000, 60_000),
-}
+#: Le barème logement (nombre de pièces → logement, mobilier, électricité,
+#: eau) est porté par le moteur : voir `bareme_logement`.
 
 #: Nombre de pièces maximal représenté par le barème (au-delà, on retient la
 #: dernière ligne : « 7 pièces et + »).
@@ -123,6 +119,132 @@ class ResultatAvantagesNature:
 
 
 # ─────────────────────────────────────────────
+#  CONVERSIONS
+# ─────────────────────────────────────────────
+
+def _vehicule_depuis_pb(r) -> ResultatVehicule:
+    return ResultatVehicule(
+        type_mise_a_disposition=r.type_mise_a_disposition,
+        libelle_type=r.libelle_type,
+        cout_total_mensuel=r.cout_total_mensuel,
+        nombre_beneficiaires=r.nombre_beneficiaires,
+        valeur_brute_par_salarie=r.valeur_brute_par_salarie,
+        exoneration_transport_collectif=r.exoneration_transport_collectif,
+        participation_salarie=r.participation_salarie,
+        avantage_imposable=r.avantage_imposable,
+        traitement_fiscal=r.traitement_fiscal,
+        valeur_reelle_cnps=r.valeur_reelle_cnps,
+    )
+
+
+def _vehicule_vers_pb(v: ResultatVehicule):
+    return pb.ResultatVehicule(
+        type_mise_a_disposition=v.type_mise_a_disposition,
+        libelle_type=v.libelle_type,
+        cout_total_mensuel=v.cout_total_mensuel,
+        nombre_beneficiaires=int(v.nombre_beneficiaires),
+        valeur_brute_par_salarie=v.valeur_brute_par_salarie,
+        exoneration_transport_collectif=v.exoneration_transport_collectif,
+        participation_salarie=v.participation_salarie,
+        avantage_imposable=v.avantage_imposable,
+        traitement_fiscal=v.traitement_fiscal,
+        valeur_reelle_cnps=v.valeur_reelle_cnps,
+    )
+
+
+def resultat_depuis_pb(r) -> ResultatAvantagesNature:
+    """Traduit une réponse du moteur en `ResultatAvantagesNature`."""
+    return ResultatAvantagesNature(
+        composantes=[
+            ComposanteAvantage(code=c.code, libelle=c.libelle, base_calcul=c.base_calcul, montant=c.montant)
+            for c in r.composantes
+        ],
+        total_avant_participation=r.total_avant_participation,
+        participation_salarie=r.participation_salarie,
+        avantage_imposable=r.avantage_imposable,
+        salaire_imposable=r.salaire_imposable,
+        salaire_brut_imposable=r.salaire_brut_imposable,
+        base_cnps_indicative=r.base_cnps_indicative if r.HasField("base_cnps_indicative") else None,
+        ecart_fiscal_cnps=r.ecart_fiscal_cnps if r.HasField("ecart_fiscal_cnps") else None,
+        valeur_reelle_avantages=r.valeur_reelle_avantages,
+        alertes=list(r.alertes),
+    )
+
+
+def _f(valeur) -> float:
+    return float(valeur or 0.0)
+
+
+def requete_vehicule(
+    type_mise_a_disposition: str,
+    *,
+    couts_mensuels: Optional[dict[str, float]] = None,
+    nombre_beneficiaires: int = 1,
+    forfait_mensuel_par_salarie: float = 0.0,
+    valeur_reelle_mensuelle: float = 0.0,
+    participation_salarie: float = 0.0,
+    valeur_reelle_cnps: float = 0.0,
+):
+    """Message protobuf décrivant un véhicule mis à disposition."""
+    couts = couts_mensuels or {}
+    connus = ("carburant", "entretien", "assurance", "vignette")
+    return pb.AvantageVehiculeRequest(
+        type_mise_a_disposition=type_mise_a_disposition or "",
+        cout_carburant=_f(couts.get("carburant")),
+        cout_entretien=_f(couts.get("entretien")),
+        cout_assurance=_f(couts.get("assurance")),
+        cout_vignette=_f(couts.get("vignette")),
+        # Tout autre poste de coût est cumulé dans « autres ».
+        cout_autres=sum(_f(v) for k, v in couts.items() if k not in connus),
+        nombre_beneficiaires=int(nombre_beneficiaires or 0),
+        forfait_mensuel_par_salarie=_f(forfait_mensuel_par_salarie),
+        valeur_reelle_mensuelle=_f(valeur_reelle_mensuelle),
+        participation_salarie=_f(participation_salarie),
+        valeur_reelle_cnps=_f(valeur_reelle_cnps),
+    )
+
+
+def parametres_avantages(
+    *,
+    logement_fourni: bool = False,
+    mobilier_fourni: bool = False,
+    electricite_prise_en_charge: bool = False,
+    eau_prise_en_charge: bool = False,
+    nombre_pieces: int = 1,
+    nombre_climatiseurs: float = 0.0,
+    piscine: bool = False,
+    nombre_gardiens: float = 0.0,
+    nombre_employes_maison: float = 0.0,
+    nombre_cuisiniers: float = 0.0,
+    cout_mensuel_repas: float = 0.0,
+    exoneration_repas_applicable: bool = False,
+    autres_avantages_cout_reel: float = 0.0,
+    participation_salarie_hors_vehicule: float = 0.0,
+    valeur_reelle_avantages_hors_vehicule_cnps: Optional[float] = None,
+):
+    """Message protobuf des avantages hors véhicule."""
+    parametres = pb.ParametresAvantages(
+        logement_fourni=bool(logement_fourni),
+        mobilier_fourni=bool(mobilier_fourni),
+        electricite_prise_en_charge=bool(electricite_prise_en_charge),
+        eau_prise_en_charge=bool(eau_prise_en_charge),
+        nombre_pieces=int(nombre_pieces or 0),
+        nombre_climatiseurs=_f(nombre_climatiseurs),
+        piscine=bool(piscine),
+        nombre_gardiens=_f(nombre_gardiens),
+        nombre_employes_maison=_f(nombre_employes_maison),
+        nombre_cuisiniers=_f(nombre_cuisiniers),
+        cout_mensuel_repas=_f(cout_mensuel_repas),
+        exoneration_repas_applicable=bool(exoneration_repas_applicable),
+        autres_avantages_cout_reel=_f(autres_avantages_cout_reel),
+        participation_salarie_hors_vehicule=_f(participation_salarie_hors_vehicule),
+    )
+    if valeur_reelle_avantages_hors_vehicule_cnps is not None:
+        parametres.valeur_reelle_avantages_hors_vehicule_cnps = float(valeur_reelle_avantages_hors_vehicule_cnps)
+    return parametres
+
+
+# ─────────────────────────────────────────────
 #  LOGEMENT
 # ─────────────────────────────────────────────
 
@@ -132,25 +254,23 @@ def bareme_logement(nb_pieces: int) -> tuple[float, float, float, float]:
     Un nombre de pièces inférieur à 1 retombe sur la première ligne ; un nombre
     supérieur à 7 retombe sur la dernière (« 7 pièces et + »).
     """
-    pieces = int(nb_pieces or 1)
-    pieces = max(1, min(pieces, PIECES_MAXIMUM_BAREME))
-    return BAREME_LOGEMENT[pieces]
+    resultat = calculer_avantages_nature(
+        logement_fourni=True, mobilier_fourni=True,
+        electricite_prise_en_charge=True, eau_prise_en_charge=True,
+        nombre_pieces=nb_pieces,
+    )
+    montants = {c.code: c.montant for c in resultat.composantes}
+    return (
+        montants["AN_LOGEMENT"], montants["AN_MOBILIER"],
+        montants["AN_ELECTRICITE"], montants["AN_EAU"],
+    )
 
 
 # ─────────────────────────────────────────────
 #  VÉHICULE
 # ─────────────────────────────────────────────
 
-def calculer_avantage_vehicule(
-    type_mise_a_disposition: str,
-    *,
-    couts_mensuels: Optional[dict[str, float]] = None,
-    nombre_beneficiaires: int = 1,
-    forfait_mensuel_par_salarie: float = 0.0,
-    valeur_reelle_mensuelle: float = 0.0,
-    participation_salarie: float = 0.0,
-    valeur_reelle_cnps: float = 0.0,
-) -> ResultatVehicule:
+def calculer_avantage_vehicule(type_mise_a_disposition: str, **parametres) -> ResultatVehicule:
     """Évalue l'avantage véhicule et son traitement fiscal.
 
     * véhicule de fonction ou de service → **non imposable** ;
@@ -158,44 +278,8 @@ def calculer_avantage_vehicule(
       par salarié) → imposable après application du plafond d'exonération ;
     * autre véhicule → valeur réelle.
     """
-    couts = couts_mensuels or {}
-    cout_total = sum(float(v or 0.0) for v in couts.values())
-    beneficiaires = max(1, int(nombre_beneficiaires or 1))
-    participation = max(0.0, float(participation_salarie or 0.0))
-
-    if type_mise_a_disposition == VEHICULE_FONCTION_SERVICE:
-        brut = 0.0
-        exoneration = 0.0
-        traitement = "Non imposable fiscalement"
-    elif type_mise_a_disposition == VEHICULE_TRANSPORT_COLLECTIF_COUTS_REELS:
-        brut = cout_total / beneficiaires
-        exoneration = PLAFOND_EXONERATION_TRANSPORT_COLLECTIF
-        traitement = "Transport collectif : exonération plafonnée"
-    elif type_mise_a_disposition == VEHICULE_TRANSPORT_COLLECTIF_FORFAIT:
-        brut = max(0.0, float(forfait_mensuel_par_salarie or 0.0))
-        exoneration = PLAFOND_EXONERATION_TRANSPORT_COLLECTIF
-        traitement = "Transport collectif : exonération plafonnée"
-    else:
-        brut = max(0.0, float(valeur_reelle_mensuelle or 0.0))
-        exoneration = 0.0
-        traitement = "Évaluation à la valeur réelle"
-
-    imposable = 0.0 if type_mise_a_disposition == VEHICULE_FONCTION_SERVICE else max(
-        0.0, brut - exoneration - participation
-    )
-
-    return ResultatVehicule(
-        type_mise_a_disposition=type_mise_a_disposition,
-        libelle_type=LIBELLES_VEHICULE.get(type_mise_a_disposition, type_mise_a_disposition),
-        cout_total_mensuel=round(cout_total, 2),
-        nombre_beneficiaires=beneficiaires,
-        valeur_brute_par_salarie=round(brut, 2),
-        exoneration_transport_collectif=round(exoneration, 2),
-        participation_salarie=round(participation, 2),
-        avantage_imposable=round(imposable, 2),
-        traitement_fiscal=traitement,
-        valeur_reelle_cnps=round(max(0.0, float(valeur_reelle_cnps or 0.0)), 2),
-    )
+    reponse = appeler("CalculerAvantageVehicule", requete_vehicule(type_mise_a_disposition, **parametres))
+    return _vehicule_depuis_pb(reponse)
 
 
 # ─────────────────────────────────────────────
@@ -205,147 +289,18 @@ def calculer_avantage_vehicule(
 def calculer_avantages_nature(
     *,
     salaire_et_primes_imposables: float = 0.0,
-    # Logement et charges
-    logement_fourni: bool = False,
-    mobilier_fourni: bool = False,
-    electricite_prise_en_charge: bool = False,
-    eau_prise_en_charge: bool = False,
-    nombre_pieces: int = 1,
-    # Équipements et domesticité
-    nombre_climatiseurs: float = 0.0,
-    piscine: bool = False,
-    nombre_gardiens: float = 0.0,
-    nombre_employes_maison: float = 0.0,
-    nombre_cuisiniers: float = 0.0,
-    # Repas et autres
-    cout_mensuel_repas: float = 0.0,
-    exoneration_repas_applicable: bool = False,
-    autres_avantages_cout_reel: float = 0.0,
-    # Participations et véhicule
-    participation_salarie_hors_vehicule: float = 0.0,
     vehicule: Optional[ResultatVehicule] = None,
-    # Information CNPS
-    valeur_reelle_avantages_hors_vehicule_cnps: Optional[float] = None,
+    **parametres,
 ) -> ResultatAvantagesNature:
     """Assemble toutes les composantes d'avantages en nature d'un mois.
 
     Retourne le détail ligne à ligne, le total, l'avantage imposable et le
     **salaire brut imposable** (`salaire et primes + avantage imposable`).
     """
-    resultat = ResultatAvantagesNature()
-    composantes = resultat.composantes
-
-    logement, mobilier, electricite, eau = bareme_logement(nombre_pieces)
-
-    if logement_fourni:
-        composantes.append(ComposanteAvantage(
-            code="AN_LOGEMENT", libelle="Avantage logement",
-            base_calcul=f"Barème {max(1, int(nombre_pieces or 1))} pièce(s)",
-            montant=logement,
-        ))
-    if mobilier_fourni:
-        composantes.append(ComposanteAvantage(
-            code="AN_MOBILIER", libelle="Avantage mobilier",
-            base_calcul="Barème logement", montant=mobilier,
-        ))
-    if electricite_prise_en_charge:
-        composantes.append(ComposanteAvantage(
-            code="AN_ELECTRICITE", libelle="Avantage électricité",
-            base_calcul="Barème logement", montant=electricite,
-        ))
-    if eau_prise_en_charge:
-        composantes.append(ComposanteAvantage(
-            code="AN_EAU", libelle="Avantage eau",
-            base_calcul="Barème logement", montant=eau,
-        ))
-
-    nb_clim = max(0.0, float(nombre_climatiseurs or 0.0))
-    if nb_clim > 0:
-        composantes.append(ComposanteAvantage(
-            code="AN_CLIMATISATION", libelle="Avantage climatisation",
-            base_calcul=f"{nb_clim:g} × {MONTANT_CLIMATISEUR:,} F".replace(",", " "),
-            montant=nb_clim * MONTANT_CLIMATISEUR,
-        ))
-
-    if piscine:
-        composantes.append(ComposanteAvantage(
-            code="AN_PISCINE", libelle="Avantage piscine",
-            base_calcul="Forfait mensuel", montant=MONTANT_PISCINE,
-        ))
-
-    for nombre, montant, code, libelle in (
-        (nombre_gardiens, MONTANT_GARDIEN, "AN_GARDIEN", "Gardien / jardinier"),
-        (nombre_employes_maison, MONTANT_EMPLOYE_MAISON, "AN_EMPLOYE_MAISON", "Employé de maison"),
-        (nombre_cuisiniers, MONTANT_CUISINIER, "AN_CUISINIER", "Cuisinier"),
-    ):
-        quantite = max(0.0, float(nombre or 0.0))
-        if quantite > 0:
-            composantes.append(ComposanteAvantage(
-                code=code, libelle=f"Avantage {libelle.lower()}",
-                base_calcul=f"{quantite:g} personne(s)",
-                montant=quantite * montant,
-            ))
-
-    cout_repas = max(0.0, float(cout_mensuel_repas or 0.0))
-    if cout_repas > 0:
-        montant_repas = (
-            max(0.0, cout_repas - PLAFOND_EXONERATION_REPAS)
-            if exoneration_repas_applicable else cout_repas
-        )
-        composantes.append(ComposanteAvantage(
-            code="AN_REPAS", libelle="Avantage repas",
-            base_calcul=(
-                f"Coût {cout_repas:,.0f} − exonération {PLAFOND_EXONERATION_REPAS:,} F".replace(",", " ")
-                if exoneration_repas_applicable else "Coût réel"
-            ),
-            montant=montant_repas,
-        ))
-
-    autres = max(0.0, float(autres_avantages_cout_reel or 0.0))
-    if autres > 0:
-        composantes.append(ComposanteAvantage(
-            code="AN_AUTRES", libelle="Autres avantages en nature",
-            base_calcul="Coût réel supporté par l'employeur", montant=autres,
-        ))
-
+    requete = pb.AvantagesNatureRequest(
+        salaire_et_primes_imposables=_f(salaire_et_primes_imposables),
+        parametres=parametres_avantages(**parametres),
+    )
     if vehicule is not None:
-        composantes.append(ComposanteAvantage(
-            code="AN_VEHICULE", libelle=f"Avantage véhicule — {vehicule.libelle_type}",
-            base_calcul=vehicule.traitement_fiscal, montant=vehicule.avantage_imposable,
-        ))
-
-    total = sum(c.montant for c in composantes)
-    participation = max(0.0, float(participation_salarie_hors_vehicule or 0.0))
-    imposable = max(0.0, total - participation)
-    salaire = max(0.0, float(salaire_et_primes_imposables or 0.0))
-
-    resultat.total_avant_participation = round(total, 2)
-    resultat.participation_salarie = round(participation, 2)
-    resultat.avantage_imposable = round(imposable, 2)
-    resultat.salaire_imposable = round(salaire, 2)
-    resultat.salaire_brut_imposable = round(salaire + imposable, 2)
-
-    # Assiette CNPS : valeur réelle, saisie séparément de la règle fiscale.
-    if valeur_reelle_avantages_hors_vehicule_cnps is not None or (
-        vehicule is not None and vehicule.valeur_reelle_cnps
-    ):
-        reel_hors_vehicule = float(valeur_reelle_avantages_hors_vehicule_cnps or 0.0)
-        reel_vehicule = vehicule.valeur_reelle_cnps if vehicule is not None else 0.0
-        resultat.valeur_reelle_avantages = round(reel_hors_vehicule + reel_vehicule, 2)
-        resultat.base_cnps_indicative = round(salaire + reel_hors_vehicule + reel_vehicule, 2)
-        resultat.ecart_fiscal_cnps = round(
-            reel_hors_vehicule + reel_vehicule - total, 2
-        )
-
-    for composante in composantes:
-        if composante.montant < 0:
-            resultat.alertes.append(
-                f"Le montant de « {composante.libelle} » est négatif."
-            )
-    if logement_fourni and int(nombre_pieces or 0) > PIECES_MAXIMUM_BAREME:
-        resultat.alertes.append(
-            f"Nombre de pièces plafonné à {PIECES_MAXIMUM_BAREME} par le barème "
-            "(ligne « 7 pièces et + »)."
-        )
-
-    return resultat
+        requete.vehicule.CopyFrom(_vehicule_vers_pb(vehicule))
+    return resultat_depuis_pb(appeler("CalculerAvantagesNature", requete))

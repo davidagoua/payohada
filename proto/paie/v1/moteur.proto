@@ -1,0 +1,481 @@
+// Contrat gRPC du moteur de calcul de paie PayOHADA.
+//
+// Le moteur est un service **pur et sans état** : il ne lit ni n'écrit la base
+// de données. Le service principal (FastAPI) rassemble les données d'entrée,
+// appelle le moteur, puis persiste le résultat. Deux appels identiques
+// produisent toujours le même résultat, ce qui rend le moteur testable et
+// réplicable sans précaution particulière.
+//
+// Conventions :
+// * montants en FCFA, `double` ; les arrondis sont faits par le moteur avec la
+//   sémantique de `round()` Python (au plus proche, égalité vers le pair) ;
+// * dates au format ISO `AAAA-MM-JJ` (chaîne vide = non renseignée) ;
+// * `optional` distingue « non renseigné » de zéro lorsque la règle de calcul
+//   en dépend.
+syntax = "proto3";
+
+package paie.v1;
+
+option go_package = "payohada/moteur-paie/gen/paie/v1;paiev1";
+
+service MoteurPaie {
+  // Bulletin mensuel complet d'un contrat (brut, cotisations, ITS, net).
+  rpc CalculerBulletin(CalculerBulletinRequest) returns (CalculerBulletinResponse);
+  // Simulation libre d'un bulletin (aucun contrat en base).
+  rpc SimulerBulletin(SimulerBulletinRequest) returns (SimulerBulletinResponse);
+  // ITS d'un mois : IBS, parts fiscales et RICF imputable.
+  rpc CalculerIts(CalculerItsRequest) returns (CalculerItsResponse);
+  // Décomposition brut / salaire de base / sursalaire.
+  rpc ResoudreBrutEtSursalaire(ResoudreBrutRequest) returns (ResoudreBrutResponse);
+  // Majoration d'un code d'heure supplémentaire (HS15, HS_50…).
+  rpc MajorationHeureSup(MajorationHeureSupRequest) returns (MajorationHeureSupResponse);
+
+  // Avantages en nature (barème DGI du 08/07/2024).
+  rpc CalculerAvantageVehicule(AvantageVehiculeRequest) returns (ResultatVehicule);
+  rpc CalculerAvantagesNature(AvantagesNatureRequest) returns (ResultatAvantagesNature);
+
+  // Indemnités de rupture (décret n° 2017-210, Code du travail art. 15.8).
+  rpc CalculerIndemniteRupture(IndemniteRuptureRequest) returns (ResultatIndemniteRupture);
+  rpc CalculerIndemniteDeces(IndemniteDecesRequest) returns (ResultatIndemniteDeces);
+  rpc CalculerIndemniteFinCdd(IndemniteFinCddRequest) returns (ResultatFinCdd);
+
+  // Congés payés et gratification annuelle.
+  rpc CalculerCongesPayes(CongesPayesRequest) returns (ResultatConges);
+  rpc CalculerGratification(GratificationRequest) returns (ResultatGratification);
+}
+
+// ─────────────────────────────────────────────
+//  Types communs
+// ─────────────────────────────────────────────
+
+// Valeur facultative dans une liste (un mois non renseigné est ignoré).
+message ValeurOptionnelle {
+  optional double valeur = 1;
+}
+
+// Ligne de bulletin. Un champ absent vaut « non renseigné » (None côté Python).
+message Ligne {
+  string code = 1;
+  string libelle = 2;
+  optional double salaire_base = 3;
+  optional double base_s = 4;
+  optional double base_p = 5;
+  optional double taux_s = 6;
+  optional double taux_p = 7;
+  optional double montant_pr = 8;
+  optional double montant_cs = 9;
+  optional double montant_cp = 10;
+  optional int64 pret_id = 11;
+}
+
+// ─────────────────────────────────────────────
+//  Bulletin mensuel
+// ─────────────────────────────────────────────
+
+message ContratPaie {
+  string unite_temps = 1;            // "Heures" (défaut) | "Jours"
+  string type_salaire = 2;           // "Mensuel" | "Horaire"
+  string mode_calcul = 3;            // "brut" (défaut) | "net"
+  double salaire_mensuel = 4;
+  double salaire_horaire = 5;
+  double sursalaire = 6;
+  double indemnite_transport = 7;
+  double dotation_telephonique = 8;
+  // Horaires du contrat (facultatifs).
+  optional double horaire_travail = 9;   // heures mensuelles
+  optional double horaire_hebdo = 10;
+  optional double jours_hebdo = 11;
+}
+
+message SalariePaie {
+  string situation_matrimoniale = 1;
+  int32 enfants_charge = 2;
+  bool expatrie = 3;
+}
+
+// Absence saisie dans les variables du bulletin.
+message AbsenceSaisie {
+  string code = 1;
+  string date_debut = 2;
+  string date_fin = 3;
+  double nbr_heures = 4;
+  double nbr_jours = 5;
+}
+
+// Absence de la fiche salarié (module RH), sur une période quelconque.
+message AbsenceRh {
+  string type_absence = 1;
+  string date_debut = 2;
+  string date_fin = 3;
+}
+
+message HeureSup {
+  string code = 1;
+  double nombre = 2;
+}
+
+message Prime {
+  string code = 1;
+  optional string libelle = 2;
+  double montant = 3;
+  optional double base = 4;
+  optional double taux = 5;
+}
+
+message OptionPaie {
+  string code = 1;
+  optional string libelle = 2;
+  double valeur_numerique = 3;
+}
+
+message Pret {
+  int64 id = 1;
+  string date_deblocage = 2;
+  double montant_mensualite = 3;
+  double reste_a_rembourser = 4;
+}
+
+// Solde de tout compte, intégré au bulletin du mois de sortie.
+message SoldeToutCompte {
+  string date_sortie = 1;
+  double indemnite_conges_payes = 2;
+  double indemnite_licenciement = 3;
+  double indemnite_preavis = 4;
+  double indemnite_autre = 5;
+}
+
+message CalculerBulletinRequest {
+  int32 mois = 1;
+  int32 annee = 2;
+  ContratPaie contrat = 3;
+  SalariePaie salarie = 4;
+  // Taux AT de l'établissement (défaut 2 %).
+  optional double taux_at = 5;
+  // Constantes actives du pays (code → montant). Les valeurs absentes
+  // retombent sur le barème par défaut du moteur.
+  map<string, double> constantes = 6;
+  repeated AbsenceSaisie absences = 7;
+  repeated AbsenceRh absences_rh = 8;
+  repeated HeureSup heures_sup = 9;
+  repeated Prime primes = 10;
+  repeated OptionPaie options = 11;
+  optional AvantagesNatureSaisis avantages_nature = 12;
+  repeated Pret prets = 13;
+  optional SoldeToutCompte solde_tout_compte = 14;
+  // Avance saisie à la main et acomptes validés de la période.
+  double acompte_saisi = 15;
+  double acomptes_valides = 16;
+}
+
+message CalculerBulletinResponse {
+  // Lignes dans l'ordre d'affichage, codes rendus uniques.
+  repeated Ligne lignes = 1;
+  double salaire_brut = 2;
+  double cotisations_salariales = 3;
+  double cotisations_patronales = 4;
+  double net_a_payer = 5;
+  // Base de l'ITS (brut imposable depuis la réforme de 2024).
+  double net_imposable = 6;
+}
+
+// ─────────────────────────────────────────────
+//  Simulation
+// ─────────────────────────────────────────────
+
+message SimulationAbsence {
+  string code = 1;
+  double nbr_heures = 2;
+  double nbr_jours = 3;
+}
+
+message SimulerBulletinRequest {
+  double salaire_mensuel = 1;
+  double salaire_horaire = 2;
+  string type_salaire = 3;
+  optional double horaire_mensuel_standard = 4;
+  optional double taux_at = 5;
+  string unite_temps = 6;
+  double sursalaire = 7;
+  bool expatrie = 8;
+  double indemnite_transport = 9;
+  double dotation_telephonique = 10;
+  double acompte = 11;
+  repeated SimulationAbsence absences = 12;
+  repeated HeureSup heures_sup = 13;
+  repeated Prime primes = 14;
+  string mode_calcul = 15;           // "base" | "brut" | "net"
+  string situation_matrimoniale = 16;
+  int32 enfants_charge = 17;
+  map<string, double> constantes = 18;
+}
+
+message CumulSimulation {
+  double heures_jours = 1;
+  double heures_supp = 2;
+  double jours_absences = 3;
+  double salaire_brut = 4;
+  double brut_imposable = 5;
+  double brut_cnps = 6;
+  double brut_conges = 7;
+  double ibs = 8;
+  double ricf = 9;
+  double cmu = 10;
+  double cot_retraite = 11;
+}
+
+message SimulerBulletinResponse {
+  double salaire_brut = 1;
+  double cotisations_salariales = 2;
+  double cotisations_patronales = 3;
+  double net_a_payer = 4;
+  double net_imposable = 5;
+  repeated Ligne lignes = 6;
+  CumulSimulation cumuls = 7;
+}
+
+// ─────────────────────────────────────────────
+//  ITS et utilitaires
+// ─────────────────────────────────────────────
+
+message CalculerItsRequest {
+  double base_imposable = 1;
+  string situation_matrimoniale = 2;
+  int32 enfants_charge = 3;
+  optional double ricf_par_part = 4;   // défaut 11 000
+}
+
+message CalculerItsResponse {
+  double ibs = 1;
+  double parts = 2;
+  double ricf_applicable = 3;
+}
+
+message ResoudreBrutRequest {
+  string unite = 1;
+  string type_salaire = 2;
+  double base_standard = 3;
+  double montant_saisi = 4;
+  double sursalaire_contrat = 5;
+}
+
+message ResoudreBrutResponse {
+  double brut_mensuel = 1;
+  double salaire_de_base = 2;
+  double sursalaire = 3;
+}
+
+message MajorationHeureSupRequest {
+  string code = 1;
+}
+
+message MajorationHeureSupResponse {
+  double majoration = 1;
+}
+
+// ─────────────────────────────────────────────
+//  Avantages en nature
+// ─────────────────────────────────────────────
+
+message AvantageVehiculeRequest {
+  string type_mise_a_disposition = 1;
+  double cout_carburant = 2;
+  double cout_entretien = 3;
+  double cout_assurance = 4;
+  double cout_vignette = 5;
+  double cout_autres = 6;
+  int32 nombre_beneficiaires = 7;
+  double forfait_mensuel_par_salarie = 8;
+  double valeur_reelle_mensuelle = 9;
+  double participation_salarie = 10;
+  double valeur_reelle_cnps = 11;
+}
+
+message ResultatVehicule {
+  string type_mise_a_disposition = 1;
+  string libelle_type = 2;
+  double cout_total_mensuel = 3;
+  int32 nombre_beneficiaires = 4;
+  double valeur_brute_par_salarie = 5;
+  double exoneration_transport_collectif = 6;
+  double participation_salarie = 7;
+  double avantage_imposable = 8;
+  string traitement_fiscal = 9;
+  double valeur_reelle_cnps = 10;
+}
+
+// Champs communs aux avantages (hors véhicule).
+message ParametresAvantages {
+  bool logement_fourni = 1;
+  bool mobilier_fourni = 2;
+  bool electricite_prise_en_charge = 3;
+  bool eau_prise_en_charge = 4;
+  int32 nombre_pieces = 5;
+  double nombre_climatiseurs = 6;
+  bool piscine = 7;
+  double nombre_gardiens = 8;
+  double nombre_employes_maison = 9;
+  double nombre_cuisiniers = 10;
+  double cout_mensuel_repas = 11;
+  bool exoneration_repas_applicable = 12;
+  double autres_avantages_cout_reel = 13;
+  double participation_salarie_hors_vehicule = 14;
+  optional double valeur_reelle_avantages_hors_vehicule_cnps = 15;
+}
+
+// Avantages en nature tels que saisis pour un bulletin (véhicule à évaluer).
+message AvantagesNatureSaisis {
+  ParametresAvantages parametres = 1;
+  optional AvantageVehiculeRequest vehicule = 2;
+}
+
+// Synthèse des avantages, véhicule déjà évalué.
+message AvantagesNatureRequest {
+  double salaire_et_primes_imposables = 1;
+  ParametresAvantages parametres = 2;
+  optional ResultatVehicule vehicule = 3;
+}
+
+message ComposanteAvantage {
+  string code = 1;
+  string libelle = 2;
+  string base_calcul = 3;
+  double montant = 4;
+}
+
+message ResultatAvantagesNature {
+  repeated ComposanteAvantage composantes = 1;
+  double total_avant_participation = 2;
+  double participation_salarie = 3;
+  double avantage_imposable = 4;
+  double salaire_imposable = 5;
+  double salaire_brut_imposable = 6;
+  optional double base_cnps_indicative = 7;
+  optional double ecart_fiscal_cnps = 8;
+  double valeur_reelle_avantages = 9;
+  repeated string alertes = 10;
+}
+
+// ─────────────────────────────────────────────
+//  Indemnités de rupture
+// ─────────────────────────────────────────────
+
+message TrancheIndemnite {
+  string libelle = 1;
+  double mois_retenus = 2;
+  double annees_equivalentes = 3;
+  double taux = 4;
+  double salaire_reference = 5;
+  double montant = 6;
+}
+
+message IndemniteRuptureRequest {
+  repeated ValeurOptionnelle salaires_12_mois = 1;
+  int32 anciennete_mois = 2;
+  bool faute_lourde = 3;
+  bool depart_retraite = 4;
+  // Défaut : vrai (seuil d'un an exigé).
+  optional bool anciennete_minimum_requise = 5;
+}
+
+message ResultatIndemniteRupture {
+  int32 anciennete_mois = 1;
+  double anciennete_annees = 2;
+  double salaire_global_moyen = 3;
+  double total_salaires_retenus = 4;
+  int32 nombre_salaires_retenus = 5;
+  bool eligible = 6;
+  optional string motif_ineligibilite = 7;
+  repeated TrancheIndemnite tranches = 8;
+  double montant = 9;
+}
+
+message IndemniteDecesRequest {
+  repeated ValeurOptionnelle salaires_12_mois = 1;
+  int32 anciennete_mois = 2;
+  double smhc_mensuel = 3;
+  bool conditions_retraite_remplies = 4;
+}
+
+message ResultatIndemniteDeces {
+  int32 anciennete_mois = 1;
+  double salaire_global_moyen = 2;
+  bool eligible = 3;
+  string motif_eligibilite = 4;
+  double indemnite_rupture = 5;
+  repeated TrancheIndemnite tranches = 6;
+  int32 multiplicateur_frais_funeraires = 7;
+  double smhc_mensuel = 8;
+  double frais_funeraires = 9;
+  double total = 10;
+}
+
+message IndemniteFinCddRequest {
+  double total_brut_cdd = 1;
+  string motif_fin = 2;
+}
+
+message ResultatFinCdd {
+  double total_brut_cdd = 1;
+  double taux = 2;
+  double indemnite_theorique = 3;
+  bool eligible = 4;
+  string motif = 5;
+  double indemnite_due = 6;
+}
+
+// ─────────────────────────────────────────────
+//  Congés payés et gratification
+// ─────────────────────────────────────────────
+
+message CongesPayesRequest {
+  repeated ValeurOptionnelle remunerations = 1;
+  double mois_service = 2;
+  double jours_supplementaires = 3;
+  double jours_pris = 4;
+  double anciennete_annees = 5;
+  string methode = 6;                 // "conventionnelle" (défaut) | "decret"
+  optional double montant_manuel = 7;
+}
+
+message ResultatConges {
+  double remuneration_totale = 1;
+  int32 nombre_mois_remuneres = 2;
+  double salaire_mensuel_moyen = 3;
+  double salaire_journalier = 4;
+  double mois_service = 5;
+  double jours_principaux_acquis = 6;
+  double jours_supplementaires = 7;
+  double total_jours_acquis = 8;
+  double jours_pris = 9;
+  double solde_jours_ouvrables = 10;
+  double solde_jours_calendaires = 11;
+  int32 jours_anciennete_indicatifs = 12;
+  double montant_conventionnel = 13;
+  double montant_decret = 14;
+  string methode_retenue = 15;
+  double montant_retenu = 16;
+  double allocation_principale = 17;
+  string comparaison = 18;
+  repeated string alertes = 19;
+}
+
+message GratificationRequest {
+  double smhc_mensuel = 1;
+  double jours_service = 2;
+  double taux_entreprise = 3;
+  double montant_fixe_annuel_entreprise = 4;
+  double jours_a_deduire = 5;
+}
+
+message ResultatGratification {
+  double smhc_mensuel = 1;
+  double jours_service = 2;
+  double prorata = 3;
+  double minimum_annuel_temps_plein = 4;
+  double minimum_conventionnel_proratise = 5;
+  double montant_par_taux_entreprise = 6;
+  double montant_fixe_entreprise_proratise = 7;
+  double meilleur_montant_entreprise = 8;
+  double gratification_retenue = 9;
+  repeated string alertes = 10;
+}

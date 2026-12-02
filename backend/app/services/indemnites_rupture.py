@@ -16,24 +16,21 @@ Textes appliqués :
 * **Code du travail (loi n° 2015-532), art. 15.8** — indemnité de fin de CDD :
   **3 %** du total des rémunérations brutes perçues pendant le contrat.
 
-Toutes les fonctions de ce module sont **pures** : aucune dépendance à la base
-de données ni à la session HTTP. Elles sont donc directement testables.
+Les calculs sont exécutés par le moteur de paie (sidecar Go, gRPC) ; ce module
+en expose l'interface Python historique, les référentiels (motifs, taux) et
+les utilitaires de dates servant à préparer les saisies.
 """
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Optional, Sequence
 
+from app.moteur import appeler, pb
+
 # ─────────────────────────────────────────────
 #  CONSTANTES RÉGLEMENTAIRES
 # ─────────────────────────────────────────────
 
-#: Barème de l'article 4 : (borne cumulée en mois, taux). La dernière tranche
-#: n'a pas de borne.
-BAREME_RUPTURE: tuple[tuple[Optional[int], float], ...] = (
-    (60, 0.30),    # 1re à 5e année
-    (120, 0.35),   # 6e à 10e année
-    (None, 0.40),  # au-delà de 10 ans
-)
+#: Barème de l'article 4 (30 % / 35 % / 40 %) : porté par le moteur.
 
 #: Ancienneté minimale ouvrant droit à l'indemnité (art. 2), en mois.
 ANCIENNETE_MINIMUM_MOIS = 12
@@ -156,17 +153,23 @@ class ResultatIndemniteRupture:
     montant: float = 0.0
 
 
-def salaire_global_moyen(salaires: Sequence[Optional[float]]) -> tuple[float, float, int]:
-    """Moyenne des salaires renseignés.
+def _salaires_pb(salaires: Sequence[Optional[float]]):
+    """Mois renseignés ; un mois `None` ou vide est écarté par le moteur."""
+    return [
+        pb.ValeurOptionnelle(valeur=float(s)) if s is not None and s != "" else pb.ValeurOptionnelle()
+        for s in salaires
+    ]
 
-    Retourne `(moyenne, total, nombre_de_mois_retenus)`. Les mois laissés à
-    `None` ou vides sont ignorés — c'est le mécanisme des colonnes « À inclure ? »
-    des classeurs, où l'utilisateur peut écarter un mois atypique.
-    """
-    retenus = [float(s) for s in salaires if s is not None and s != ""]
-    if not retenus:
-        return 0.0, 0.0, 0
-    return sum(retenus) / len(retenus), sum(retenus), len(retenus)
+
+def _tranches(reponse) -> list[TrancheIndemnite]:
+    return [
+        TrancheIndemnite(
+            libelle=t.libelle, mois_retenus=t.mois_retenus,
+            annees_equivalentes=t.annees_equivalentes, taux=t.taux,
+            salaire_reference=t.salaire_reference, montant=t.montant,
+        )
+        for t in reponse.tranches
+    ]
 
 
 def calculer_indemnite_rupture(
@@ -179,80 +182,28 @@ def calculer_indemnite_rupture(
 ) -> ResultatIndemniteRupture:
     """Indemnité de licenciement (art. 4) ou de départ à la retraite (art. 5).
 
-    Le barème est appliqué par tranches d'ancienneté sur le **salaire global
-    mensuel moyen des 12 derniers mois** :
-
-    * 1re à 5e année  : mois retenus / 12 × 30 %
-    * 6e à 10e année  : idem × 35 %
-    * au-delà de 10 ans : idem × 40 %
-
-    Les fractions d'année sont converties en **années équivalentes**
-    (`mois / 12`), ce qui autorise des tranches partielles.
+    Barème par tranches d'ancienneté sur le **salaire global mensuel moyen des
+    12 derniers mois** : 30 % jusqu'à 5 ans, 35 % de 6 à 10 ans, 40 % au-delà,
+    les fractions d'année étant converties en années équivalentes (`mois / 12`).
     """
-    moyenne, total, nombre = salaire_global_moyen(salaires_12_mois)
-    mois = max(0, int(anciennete_mois or 0))
-
-    resultat = ResultatIndemniteRupture(
-        anciennete_mois=mois,
-        anciennete_annees=round(mois / 12, 4),
-        salaire_global_moyen=round(moyenne, 2),
-        total_salaires_retenus=round(total, 2),
-        nombre_salaires_retenus=nombre,
-        eligible=False,
-        motif_ineligibilite=None,
+    r = appeler("CalculerIndemniteRupture", pb.IndemniteRuptureRequest(
+        salaires_12_mois=_salaires_pb(salaires_12_mois),
+        anciennete_mois=int(anciennete_mois or 0),
+        faute_lourde=bool(faute_lourde),
+        depart_retraite=bool(depart_retraite),
+        anciennete_minimum_requise=bool(anciennete_minimum_requise),
+    ))
+    return ResultatIndemniteRupture(
+        anciennete_mois=r.anciennete_mois,
+        anciennete_annees=r.anciennete_annees,
+        salaire_global_moyen=r.salaire_global_moyen,
+        total_salaires_retenus=r.total_salaires_retenus,
+        nombre_salaires_retenus=r.nombre_salaires_retenus,
+        eligible=r.eligible,
+        motif_ineligibilite=r.motif_ineligibilite if r.HasField("motif_ineligibilite") else None,
+        tranches=_tranches(r),
+        montant=r.montant,
     )
-
-    # Contrôles d'éligibilité (art. 2)
-    if faute_lourde:
-        resultat.motif_ineligibilite = (
-            "Faute lourde retenue : aucune indemnité n'est due (art. 2)."
-        )
-        return resultat
-
-    if anciennete_minimum_requise and mois < ANCIENNETE_MINIMUM_MOIS:
-        resultat.motif_ineligibilite = (
-            f"Ancienneté de {mois} mois inférieure au minimum d'un an (art. 2)."
-        )
-        return resultat
-
-    if not anciennete_minimum_requise and mois <= 0:
-        # Aucun droit calculable sans ancienneté, même si les conditions de
-        # retraite sont remplies.
-        resultat.motif_ineligibilite = "Aucune ancienneté acquise."
-        return resultat
-
-    # Calcul par tranches
-    libelles = ("1re à 5e année", "6e à 10e année", "Au-delà de 10 ans")
-    borne_precedente = 0
-    montant_total = 0.0
-
-    for index, (borne, taux) in enumerate(BAREME_RUPTURE):
-        if borne is None:
-            mois_tranche = max(0, mois - borne_precedente)
-        else:
-            mois_tranche = max(0, min(mois, borne) - borne_precedente)
-        borne_precedente = borne if borne is not None else borne_precedente
-
-        annees = mois_tranche / 12.0
-        montant = annees * taux * moyenne
-        montant_total += montant
-
-        resultat.tranches.append(TrancheIndemnite(
-            libelle=libelles[index],
-            mois_retenus=mois_tranche,
-            annees_equivalentes=round(annees, 4),
-            taux=taux,
-            salaire_reference=round(moyenne, 2),
-            montant=round(montant, 2),
-        ))
-
-    resultat.eligible = True
-    resultat.montant = round(montant_total, 2)
-    if depart_retraite:
-        # L'article 5 renvoie aux conditions de l'article 4 : le calcul est
-        # identique, seul le motif diffère.
-        pass
-    return resultat
 
 
 # ─────────────────────────────────────────────
@@ -276,11 +227,7 @@ class ResultatIndemniteDeces:
 
 def multiplicateur_frais_funeraire(anciennete_mois: int) -> int:
     """3 × le SMHC jusqu'à 5 ans, 4 × de 6 à 10 ans, 6 × au-delà."""
-    if anciennete_mois <= LIMITE_FRAIS_FUNERAIRES_TRANCHE_1:
-        return MULTIPLICATEURS_FRAIS_FUNERAIRES["jusqu_a_5_ans"]
-    if anciennete_mois <= LIMITE_FRAIS_FUNERAIRES_TRANCHE_2:
-        return MULTIPLICATEURS_FRAIS_FUNERAIRES["de_6_a_10_ans"]
-    return MULTIPLICATEURS_FRAIS_FUNERAIRES["au_dela_de_10_ans"]
+    return calculer_indemnite_deces([], anciennete_mois, 0.0).multiplicateur_frais_funeraires
 
 
 def calculer_indemnite_deces(
@@ -297,42 +244,23 @@ def calculer_indemnite_deces(
     conditions d'un départ à la retraite. Les frais funéraires sont calculés
     séparément, même lorsque l'indemnité n'est pas due.
     """
-    mois = max(0, int(anciennete_mois or 0))
-    # Les conditions de retraite remplies ouvrent le droit quelle que soit
-    # l'ancienneté : le seuil d'un an ne s'applique alors pas.
-    rupture = calculer_indemnite_rupture(
-        salaires_12_mois,
-        mois,
-        anciennete_minimum_requise=not conditions_retraite_remplies,
-    )
-
-    eligible = mois >= ANCIENNETE_MINIMUM_MOIS or (
-        conditions_retraite_remplies and mois > 0
-    )
-    if eligible:
-        motif = (
-            "Conditions de départ à la retraite remplies"
-            if conditions_retraite_remplies and mois < ANCIENNETE_MINIMUM_MOIS
-            else f"Ancienneté de {mois} mois (≥ 12 mois)"
-        )
-    else:
-        motif = f"Ancienneté de {mois} mois inférieure à 12 mois et conditions de retraite non remplies"
-
-    multiplicateur = multiplicateur_frais_funeraire(mois)
-    frais = max(0.0, float(smhc_mensuel or 0.0)) * multiplicateur
-    indemnite = rupture.montant if eligible else 0.0
-
+    r = appeler("CalculerIndemniteDeces", pb.IndemniteDecesRequest(
+        salaires_12_mois=_salaires_pb(salaires_12_mois),
+        anciennete_mois=int(anciennete_mois or 0),
+        smhc_mensuel=float(smhc_mensuel or 0.0),
+        conditions_retraite_remplies=bool(conditions_retraite_remplies),
+    ))
     return ResultatIndemniteDeces(
-        anciennete_mois=mois,
-        salaire_global_moyen=rupture.salaire_global_moyen,
-        eligible=eligible,
-        motif_eligibilite=motif,
-        indemnite_rupture=indemnite,
-        tranches=rupture.tranches if eligible else [],
-        multiplicateur_frais_funeraires=multiplicateur,
-        smhc_mensuel=round(float(smhc_mensuel or 0.0), 2),
-        frais_funeraires=round(frais, 2),
-        total=round(indemnite + frais, 2),
+        anciennete_mois=r.anciennete_mois,
+        salaire_global_moyen=r.salaire_global_moyen,
+        eligible=r.eligible,
+        motif_eligibilite=r.motif_eligibilite,
+        indemnite_rupture=r.indemnite_rupture,
+        tranches=_tranches(r),
+        multiplicateur_frais_funeraires=r.multiplicateur_frais_funeraires,
+        smhc_mensuel=r.smhc_mensuel,
+        frais_funeraires=r.frais_funeraires,
+        total=r.total,
     )
 
 
@@ -360,32 +288,15 @@ def calculer_indemnite_fin_cdd(
     """Indemnité de fin de CDD : 3 % du total des rémunérations brutes du contrat.
 
     `motif_fin` doit valoir l'une des clés de `MOTIFS_FIN_CDD_DUE`,
-    `MOTIFS_EXCLUSION_FIN_CDD` ou `MOTIFS_FIN_CDD_A_VERIFIER`.
+    `MOTIFS_EXCLUSION_FIN_CDD` ou `MOTIFS_FIN_CDD_A_VERIFIER`. Un motif inconnu
+    n'attribue rien automatiquement, mais le montant théorique est retourné.
     """
-    total = max(0.0, float(total_brut_cdd or 0.0))
-    theorique = round(total * TAUX_FIN_CDD, 2)
-
-    if motif_fin in MOTIFS_FIN_CDD_DUE:
-        return ResultatFinCdd(
-            total_brut_cdd=round(total, 2), taux=TAUX_FIN_CDD,
-            indemnite_theorique=theorique, eligible=True,
-            motif=MOTIFS_FIN_CDD_DUE[motif_fin], indemnite_due=theorique,
-        )
-
-    if motif_fin in MOTIFS_EXCLUSION_FIN_CDD:
-        return ResultatFinCdd(
-            total_brut_cdd=round(total, 2), taux=TAUX_FIN_CDD,
-            indemnite_theorique=theorique, eligible=False,
-            motif=MOTIFS_EXCLUSION_FIN_CDD[motif_fin], indemnite_due=0.0,
-        )
-
-    # Motif inconnu ou « autre » : on n'attribue rien automatiquement, mais le
-    # montant théorique est retourné pour permettre une décision explicite.
+    r = appeler("CalculerIndemniteFinCdd", pb.IndemniteFinCddRequest(
+        total_brut_cdd=float(total_brut_cdd or 0.0),
+        motif_fin=motif_fin or "",
+    ))
     return ResultatFinCdd(
-        total_brut_cdd=round(total, 2), taux=TAUX_FIN_CDD,
-        indemnite_theorique=theorique, eligible=False,
-        motif=MOTIFS_FIN_CDD_A_VERIFIER.get(
-            motif_fin, f"Motif « {motif_fin} » non reconnu : vérification juridique requise"
-        ),
-        indemnite_due=0.0,
+        total_brut_cdd=r.total_brut_cdd, taux=r.taux,
+        indemnite_theorique=r.indemnite_theorique, eligible=r.eligible,
+        motif=r.motif, indemnite_due=r.indemnite_due,
     )

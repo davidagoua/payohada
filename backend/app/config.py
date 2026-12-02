@@ -39,6 +39,12 @@ class Settings(BaseSettings):
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 heures
 
+    # Moteur de calcul de paie (sidecar Go, gRPC). Réseau interne uniquement :
+    # le moteur n'est jamais exposé publiquement.
+    MOTEUR_PAIE_ADDR: str = "localhost:50051"
+    #: Délai maximal d'un appel au moteur, en secondes.
+    MOTEUR_PAIE_TIMEOUT: float = 10.0
+
     # App
     APP_NAME: str = "Logiciel de Paie"
     APP_VERSION: str = "1.0.0"

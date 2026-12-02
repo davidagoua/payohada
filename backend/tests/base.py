@@ -26,6 +26,11 @@ os.environ["ALLOWED_UPLOAD_EXTENSIONS"] = ".pdf,.txt"
 # Le fichier .env du dépôt ne doit pas influencer les tests.
 os.environ["SMTP_HOST"] = ""
 
+# Moteur de paie (sidecar Go) : démarré une fois pour toute la suite.
+from tests._moteur import demarrer_moteur  # noqa: E402
+
+os.environ["MOTEUR_PAIE_ADDR"] = demarrer_moteur()
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.database import Base, SessionLocal, engine, get_db  # noqa: E402

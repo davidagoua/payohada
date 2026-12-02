@@ -15,12 +15,16 @@ Textes appliqués :
   annuelle au moins égale aux **3/4 du salaire minimum conventionnel mensuel**
   de la catégorie, proratisée selon le temps de service (année de 360 jours).
 
-Les fonctions sont pures et directement testables.
+Les calculs sont exécutés par le moteur de paie (sidecar Go, gRPC) ; ce module
+en expose l'interface Python historique et les référentiels. Les constantes
+ci-dessous servent aux estimations de solde (fiche salarié, cumuls) et doivent
+rester alignées sur celles du moteur (`moteur-paie/internal/calcul/conges.go`).
 """
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Optional, Sequence
 
+from app.moteur import appeler, pb
 from app.services.indemnites_rupture import _en_date, jours_service_360
 
 # ─────────────────────────────────────────────
@@ -51,16 +55,7 @@ COEFFICIENT_OUVRABLES_CALENDAIRES = 1.25
 #: (décret n° 98-39, art. 12).
 FRACTION_ALLOCATION_PRINCIPALE = 1.0 / 12.0
 
-#: Majorations d'ancienneté : (plafond d'années exclu, jours supplémentaires).
-MAJORATIONS_ANCIENNETE: tuple[tuple[Optional[int], int], ...] = (
-    (5, 0),
-    (10, 1),
-    (15, 2),
-    (20, 3),
-    (25, 5),
-    (30, 7),
-    (None, 8),
-)
+#: Majorations d'ancienneté (0 à 8 jours) : portées par le moteur.
 
 #: Méthodes de valorisation de l'indemnité de congés.
 METHODE_CONVENTIONNELLE = "conventionnelle"
@@ -87,11 +82,7 @@ def majoration_anciennete(annees_revolues: float) -> int:
     Barème : < 5 ans → 0 ; 5 à < 10 → 1 ; 10 à < 15 → 2 ; 15 à < 20 → 3 ;
     20 à < 25 → 5 ; 25 à < 30 → 7 ; ≥ 30 → 8.
     """
-    annees = max(0.0, float(annees_revolues or 0))
-    for plafond, jours in MAJORATIONS_ANCIENNETE:
-        if plafond is None or annees < plafond:
-            return jours
-    return 0
+    return calculer_conges_payes([], 0, anciennete_annees=annees_revolues).jours_anciennete_indicatifs
 
 
 @dataclass
@@ -138,73 +129,40 @@ def calculer_conges_payes(
     `montant_manuel` : court-circuite le calcul lorsqu'un montant a déjà été
     validé par le gestionnaire.
     """
-    retenues = [float(r) for r in remunerations if r is not None and r != ""]
-    total = sum(retenues)
-    nombre_mois = len(retenues)
-    moyenne = total / nombre_mois if nombre_mois else 0.0
-    journalier = moyenne / DIVISEUR_SALAIRE_JOURNALIER if moyenne else 0.0
-
-    mois = max(0.0, float(mois_service or 0))
-    principaux = mois * JOURS_CONGES_PAR_MOIS
-    supplementaires = max(0.0, float(jours_supplementaires or 0))
-    total_acquis = principaux + supplementaires
-    pris = max(0.0, float(jours_pris or 0))
-    solde_ouvrables = max(0.0, total_acquis - pris)
-    solde_calendaires = solde_ouvrables * COEFFICIENT_OUVRABLES_CALENDAIRES
-
-    # Méthode conventionnelle (art. 71-72) : journalier × jours calendaires.
-    montant_conventionnel = journalier * solde_calendaires
-
-    # Méthode du décret n° 98-39 : allocation principale = 1/12 de la
-    # rémunération totale ; la part correspondant aux droits restants est
-    # obtenue au prorata des jours principaux acquis.
-    allocation_principale = total * FRACTION_ALLOCATION_PRINCIPALE
-    montant_decret = (
-        (allocation_principale / principaux) * solde_ouvrables if principaux > 0 else 0.0
+    requete = pb.CongesPayesRequest(
+        remunerations=[
+            pb.ValeurOptionnelle(valeur=float(r)) if r is not None and r != "" else pb.ValeurOptionnelle()
+            for r in remunerations
+        ],
+        mois_service=float(mois_service or 0),
+        jours_supplementaires=float(jours_supplementaires or 0),
+        jours_pris=float(jours_pris or 0),
+        anciennete_annees=float(anciennete_annees or 0),
+        methode=methode or "",
     )
-
-    if montant_conventionnel > montant_decret:
-        comparaison = "Méthode conventionnelle supérieure dans cette saisie"
-    elif montant_decret > montant_conventionnel:
-        comparaison = "Méthode du décret supérieure dans cette saisie"
-    else:
-        comparaison = "Montants identiques"
-
-    if methode not in METHODES_CONGEES:
-        methode = METHODE_CONVENTIONNELLE
-    montant_retenu = (
-        montant_manuel if montant_manuel is not None
-        else (montant_conventionnel if methode == METHODE_CONVENTIONNELLE else montant_decret)
-    )
-
-    alertes: list[str] = []
-    if nombre_mois == 0:
-        alertes.append("Aucune rémunération saisie sur la période de référence.")
-    if mois <= 0:
-        alertes.append("Le nombre de mois de service ouvrant droit au congé doit être renseigné.")
-    if journalier <= 0:
-        alertes.append("Le salaire journalier est nul : vérifiez les rémunérations saisies.")
-
+    if montant_manuel is not None:
+        requete.montant_manuel = float(montant_manuel)
+    r = appeler("CalculerCongesPayes", requete)
     return ResultatConges(
-        remuneration_totale=round(total, 2),
-        nombre_mois_remuneres=nombre_mois,
-        salaire_mensuel_moyen=round(moyenne, 2),
-        salaire_journalier=round(journalier, 2),
-        mois_service=round(mois, 2),
-        jours_principaux_acquis=round(principaux, 2),
-        jours_supplementaires=round(supplementaires, 2),
-        total_jours_acquis=round(total_acquis, 2),
-        jours_pris=round(pris, 2),
-        solde_jours_ouvrables=round(solde_ouvrables, 2),
-        solde_jours_calendaires=round(solde_calendaires, 2),
-        jours_anciennete_indicatifs=majoration_anciennete(anciennete_annees),
-        montant_conventionnel=round(montant_conventionnel, 2),
-        montant_decret=round(montant_decret, 2),
-        methode_retenue=methode,
-        montant_retenu=round(montant_retenu, 2),
-        allocation_principale=round(allocation_principale, 2),
-        comparaison=comparaison,
-        alertes=alertes,
+        remuneration_totale=r.remuneration_totale,
+        nombre_mois_remuneres=r.nombre_mois_remuneres,
+        salaire_mensuel_moyen=r.salaire_mensuel_moyen,
+        salaire_journalier=r.salaire_journalier,
+        mois_service=r.mois_service,
+        jours_principaux_acquis=r.jours_principaux_acquis,
+        jours_supplementaires=r.jours_supplementaires,
+        total_jours_acquis=r.total_jours_acquis,
+        jours_pris=r.jours_pris,
+        solde_jours_ouvrables=r.solde_jours_ouvrables,
+        solde_jours_calendaires=r.solde_jours_calendaires,
+        jours_anciennete_indicatifs=r.jours_anciennete_indicatifs,
+        montant_conventionnel=r.montant_conventionnel,
+        montant_decret=r.montant_decret,
+        methode_retenue=r.methode_retenue,
+        montant_retenu=r.montant_retenu,
+        allocation_principale=r.allocation_principale,
+        comparaison=r.comparaison,
+        alertes=list(r.alertes),
     )
 
 
@@ -215,14 +173,14 @@ def droits_conges_acquis(
     jours_pris: float = 0.0,
 ) -> dict:
     """Raccourci : droits acquis, solde ouvrable et solde calendaire."""
-    principaux = max(0.0, float(mois_service or 0)) * JOURS_CONGES_PAR_MOIS
-    total = principaux + max(0.0, float(jours_supplementaires or 0))
-    solde = max(0.0, total - max(0.0, float(jours_pris or 0)))
+    r = calculer_conges_payes(
+        [], mois_service, jours_supplementaires=jours_supplementaires, jours_pris=jours_pris,
+    )
     return {
-        "jours_principaux_acquis": round(principaux, 2),
-        "total_jours_acquis": round(total, 2),
-        "solde_jours_ouvrables": round(solde, 2),
-        "solde_jours_calendaires": round(solde * COEFFICIENT_OUVRABLES_CALENDAIRES, 2),
+        "jours_principaux_acquis": r.jours_principaux_acquis,
+        "total_jours_acquis": r.total_jours_acquis,
+        "solde_jours_ouvrables": r.solde_jours_ouvrables,
+        "solde_jours_calendaires": r.solde_jours_calendaires,
     }
 
 
@@ -255,45 +213,29 @@ def calculer_gratification(
 ) -> ResultatGratification:
     """Gratification annuelle minimale et avantages d'entreprise éventuels.
 
-    Le minimum conventionnel ne se calcule **pas** sur le salaire réellement
-    versé mais sur le **salaire minimum conventionnel mensuel de la catégorie**
-    (SMHC) : `SMHC × 75 %`, proratisé au temps de service sur une base de
-    360 jours. Une entreprise peut prévoir un taux supérieur ou un montant fixe ;
-    le montant le plus favorable au salarié est retenu.
+    Le minimum conventionnel se calcule sur le **salaire minimum conventionnel
+    mensuel de la catégorie** (SMHC) : `SMHC × 75 %`, proratisé au temps de
+    service sur une base de 360 jours. Le montant le plus favorable au salarié
+    entre ce minimum et l'avantage d'entreprise (taux ou montant fixe) est retenu.
     """
-    smhc = max(0.0, float(smhc_mensuel or 0.0))
-    jours = max(0.0, float(jours_service or 0) - max(0.0, float(jours_a_deduire or 0)))
-    jours = min(jours, float(BASE_ANNUELLE_JOURS))
-    prorata = jours / BASE_ANNUELLE_JOURS if BASE_ANNUELLE_JOURS else 0.0
-
-    minimum_plein = smhc * TAUX_GRATIFICATION_MINIMUM
-    minimum_proratise = minimum_plein * prorata
-
-    taux = max(0.0, float(taux_entreprise or 0.0))
-    montant_taux = smhc * taux * prorata if taux > 0 else 0.0
-    montant_fixe = max(0.0, float(montant_fixe_annuel_entreprise or 0.0)) * prorata
-    meilleur_entreprise = max(montant_taux, montant_fixe)
-
-    alertes: list[str] = []
-    if smhc <= 0:
-        alertes.append(
-            "Renseignez le salaire minimum conventionnel mensuel (SMHC) de la "
-            "catégorie : la gratification ne peut pas être calculée sans lui."
-        )
-    if jours <= 0:
-        alertes.append("Aucun temps de service retenu sur l'année de référence.")
-
+    r = appeler("CalculerGratification", pb.GratificationRequest(
+        smhc_mensuel=float(smhc_mensuel or 0.0),
+        jours_service=float(jours_service or 0),
+        taux_entreprise=float(taux_entreprise or 0.0),
+        montant_fixe_annuel_entreprise=float(montant_fixe_annuel_entreprise or 0.0),
+        jours_a_deduire=float(jours_a_deduire or 0),
+    ))
     return ResultatGratification(
-        smhc_mensuel=round(smhc, 2),
-        jours_service=round(jours, 2),
-        prorata=round(prorata, 6),
-        minimum_annuel_temps_plein=round(minimum_plein, 2),
-        minimum_conventionnel_proratise=round(minimum_proratise, 2),
-        montant_par_taux_entreprise=round(montant_taux, 2),
-        montant_fixe_entreprise_proratise=round(montant_fixe, 2),
-        meilleur_montant_entreprise=round(meilleur_entreprise, 2),
-        gratification_retenue=round(max(minimum_proratise, meilleur_entreprise), 2),
-        alertes=alertes,
+        smhc_mensuel=r.smhc_mensuel,
+        jours_service=r.jours_service,
+        prorata=r.prorata,
+        minimum_annuel_temps_plein=r.minimum_annuel_temps_plein,
+        minimum_conventionnel_proratise=r.minimum_conventionnel_proratise,
+        montant_par_taux_entreprise=r.montant_par_taux_entreprise,
+        montant_fixe_entreprise_proratise=r.montant_fixe_entreprise_proratise,
+        meilleur_montant_entreprise=r.meilleur_montant_entreprise,
+        gratification_retenue=r.gratification_retenue,
+        alertes=list(r.alertes),
     )
 
 

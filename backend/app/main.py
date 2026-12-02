@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
+from app.moteur import MoteurIndisponible
 from app.routers import (
     auth, dossiers, etablissements, salaries, contrats, variables, bulletins,
     constantes, plan_paie, reclamations, secteurs, salaries_hr, departements,
@@ -96,6 +97,15 @@ async def integrity_exception_handler(request: Request, exc: IntegrityError):
         detail = "Ce matricule est déjà utilisé."
 
     return JSONResponse(status_code=400, content={"detail": detail})
+
+
+@app.exception_handler(MoteurIndisponible)
+async def moteur_indisponible_handler(request: Request, exc: MoteurIndisponible):
+    logger.error("Moteur de paie indisponible : %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Le moteur de calcul de paie est momentanément indisponible. Réessayez dans un instant."},
+    )
 
 
 @app.exception_handler(Exception)
