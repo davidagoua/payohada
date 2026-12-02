@@ -1,5 +1,5 @@
 <script setup>
-const { init, initialized } = useSupabase()
+const { init, initialized } = useAuth()
 
 onMounted(() => {
   init()

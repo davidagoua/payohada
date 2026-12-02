@@ -1,7 +1,7 @@
 <script setup>
 const { get, post, put, delete: apiDelete } = useApi()
 const toast = useToast()
-const { user } = useSupabase()
+const { user } = useAuth()
 
 // Les référentiels globaux sont consultables par le cabinet ; leur écriture
 // reste réservée à l'administrateur plateforme (l'API le vérifie aussi).

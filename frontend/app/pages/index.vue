@@ -5,7 +5,7 @@ definePageMeta({
 
 const route = useRoute()
 const router = useRouter()
-const { user, login, signupCabinet, loading, getDefaultRedirect } = useSupabase()
+const { user, login, signupCabinet, loading, getDefaultRedirect } = useAuth()
 
 const isRegister = ref(route.query.register === 'true')
 const currentStep = ref(1) // Étape 1 : Infos Cabinet, Étape 2 : Identifiants Gestionnaire

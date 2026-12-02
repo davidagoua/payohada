@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { user, changePassword, loading: authLoading } = useSupabase()
+const { user, changePassword, loading: authLoading } = useAuth()
 const { isOpen, dismissModal, closeModal } = useChangePasswordModal()
 const toast = useToast()
 

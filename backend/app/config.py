@@ -7,7 +7,7 @@ que tout le monde peut lire.
 """
 from typing import List, Optional
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings
 
 #: Valeurs de démonstration publiées dans des documentations ou des dépôts.
@@ -28,16 +28,36 @@ class Settings(BaseSettings):
     # Base de données (SQLite par défaut pour le développement)
     DATABASE_URL: str = "sqlite:///./paie.db"
 
-    # JWT / Supabase — AUCUNE valeur par défaut : à fournir via l'environnement.
-    # SUPABASE_JWT_SECRET est la clé de signature HS256 : sa fuite permet de
-    # forger un jeton pour n'importe quel compte.
-    SUPABASE_URL: str = ""
-    SUPABASE_ANON_KEY: str = ""
-    SUPABASE_JWT_SECRET: str = ""
+    # Jetons de session — AUCUNE valeur par défaut : à fournir via
+    # l'environnement. JWT_SECRET est la clé de signature HS256 : sa fuite
+    # permet de forger un jeton pour n'importe quel compte. L'ancien nom
+    # SUPABASE_JWT_SECRET reste accepté le temps de la migration.
+    JWT_SECRET: str = Field(default="", validation_alias=AliasChoices("JWT_SECRET", "SUPABASE_JWT_SECRET"))
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
 
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 heures
+    #: Jeton d'accès (JWT) : courte durée, renouvelé par le jeton de rafraîchissement.
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    #: Jeton de rafraîchissement (opaque, stocké dans Redis, renouvelé à chaque
+    #: usage) : durée d'inactivité maximale avant reconnexion.
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    #: Délai pendant lequel un jeton de rafraîchissement déjà échangé reste
+    #: accepté (onglets qui se renouvellent en même temps). Au-delà, sa
+    #: présentation est traitée comme un vol et ferme la session.
+    REFRESH_REUSE_GRACE_SECONDS: int = 30
+    #: Cookie httpOnly portant le jeton de rafraîchissement.
+    REFRESH_COOKIE_NAME: str = "payohada_refresh"
+    REFRESH_COOKIE_PATH: str = "/api/v1/auth"
+    #: À laisser à vrai : les navigateurs acceptent un cookie Secure sur
+    #: http://localhost. Ne le désactiver que pour un hôte de test en HTTP.
+    REFRESH_COOKIE_SECURE: bool = True
+
+    # Redis : sessions (jetons de rafraîchissement, révocations) et limiteurs
+    # de débit partagés entre les instances. Vide : stockage en mémoire, réservé
+    # au développement et aux tests (une seule instance, perdu au redémarrage).
+    REDIS_URL: str = ""
+    #: Préfixe des clés, pour partager une instance Redis entre environnements.
+    REDIS_PREFIXE: str = "payohada:"
 
     # Moteur de calcul de paie (sidecar Go, gRPC). Réseau interne uniquement :
     # le moteur n'est jamais exposé publiquement.
@@ -97,21 +117,21 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "noreply@payohada.com"
     EMAIL_FROM_NAME: str = "payohada Paie"
 
-    @field_validator("SUPABASE_JWT_SECRET", "SECRET_KEY")
+    @field_validator("JWT_SECRET", "SECRET_KEY")
     @classmethod
     def _refuser_secret_public(cls, valeur: Optional[str], info) -> Optional[str]:
         """Refuse une clé de signature publique ou triviale.
 
         Le contrôle porte sur la valeur exacte : il ne rejette pas les secrets
         courts utilisés par les tests, mais interdit ceux qui sont publiés dans
-        la documentation Supabase ou dans des dépôts d'exemple.
+        des documentations ou dans des dépôts d'exemple.
         """
         if valeur and valeur.strip().lower() in SECRETS_PUBLICS:
             raise ValueError(
                 f"{info.field_name} contient une valeur publique connue. "
                 "Elle permet à n'importe qui de forger un jeton valide pour "
-                "n'importe quel compte. Renseignez le secret réel (Supabase : "
-                "Project Settings → API → JWT Secret)."
+                "n'importe quel compte. Générez une valeur aléatoire d'au moins "
+                "32 caractères (ex. `openssl rand -hex 32`)."
             )
         return valeur
 

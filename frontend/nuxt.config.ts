@@ -2,7 +2,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import PayohadaTheme from './app/theme/payohada'
 
-const supabaseUrl = process.env.NUXT_PUBLIC_SUPABASE_URL || ''
 // Racine de l'API, préfixe `/api/v1` **compris** (voir `frontend/.env`).
 // Les appels directs utilisent donc `${apiBase}/editions/...` et jamais
 // `${apiBase}/api/v1/...` : ce doublon renvoyait un 404 sur les exports.
@@ -30,8 +29,6 @@ const n8nOrigin = origine(n8nChatWebhook)
 const connectSrc = [
   '\'self\'',
   'https://api.iconify.design',
-  supabaseUrl,
-  supabaseUrl ? supabaseUrl.replace(/^http/, 'ws') : '',
   // Origine seule : une source CSP contenant un chemin ne couvre pas ses
   // sous-chemins (`/api/v1` ne couvre pas `/api/v1/dossiers`).
   apiOrigin || apiBase,
@@ -69,8 +66,6 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
-      supabaseUrl,
-      supabaseAnonKey: process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY || '',
       apiBase,
       bugsinkDsn,
       //: Étiquette d'environnement jointe aux événements d'erreur.

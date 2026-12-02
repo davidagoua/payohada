@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import logging
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -20,6 +21,27 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer()
 
 
+def _secret() -> str:
+    if not settings.JWT_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Configuration d'authentification incomplète (JWT_SECRET absent).",
+        )
+    return settings.JWT_SECRET
+
+
+def decoder_jeton(token: str) -> dict:
+    """Vérifie la signature et l'expiration d'un jeton d'accès.
+
+    Lève `InvalidTokenError` si le jeton est invalide, expiré ou n'est pas un
+    jeton d'accès.
+    """
+    payload = jwt.decode(token, _secret(), algorithms=[settings.ALGORITHM], options={"verify_aud": False})
+    if payload.get("typ") != "access":
+        raise InvalidTokenError("Ce jeton n'est pas un jeton d'accès.")
+    return payload
+
+
 def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -28,24 +50,12 @@ def get_current_user(
     """Valide le jeton porteur et retourne l'utilisateur local correspondant.
 
     Aucun compte n'est créé implicitement : un jeton dont le `sub` est inconnu
-    est rejeté. Cela évite qu'un jeton forgé (ou un compte Supabase orphelin)
-    ouvre un accès applicatif.
+    est rejeté. Un jeton révoqué (déconnexion) est refusé jusqu'à son terme.
     """
-    if not settings.SUPABASE_JWT_SECRET:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Configuration d'authentification incomplète (SUPABASE_JWT_SECRET absent).",
-        )
-
-    token = credentials.credentials
+    from app.services import stockage
 
     try:
-        payload = jwt.decode(
-            token,
-            settings.SUPABASE_JWT_SECRET,
-            algorithms=[settings.ALGORITHM],
-            options={"verify_aud": False}  # Supabase utilise son propre aud
-        )
+        payload = decoder_jeton(credentials.credentials)
         supabase_uid = payload.get("sub")
         if not supabase_uid:
             raise HTTPException(
@@ -58,6 +68,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Jeton invalide ou expiré.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if payload.get("jti") and stockage.sessions().acces_revoque(payload["jti"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session fermée. Reconnectez-vous.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -89,8 +106,8 @@ def verifier_espace_du_jeton(request: Request, payload: dict, user: Utilisateur,
     """Cloisonnement : le jeton n'est valable que sur l'adresse de son cabinet.
 
     Un jeton émis par PayOHADA porte l'espace (`dom`) : il doit correspondre à
-    l'adresse appelée. Un jeton sans `dom` (Supabase, ou émis avant
-    l'activation du cloisonnement) est accepté si le compte appartient à
+    l'adresse appelée. Un jeton sans `dom` (émis avant l'activation du
+    cloisonnement) est accepté si le compte appartient à
     l'espace de l'adresse.
     """
     from app.services.espaces import compte_autorise_sur, espace_de_la_requete
@@ -181,19 +198,13 @@ def validate_password_strength(password: str, minimum: int = 8) -> None:
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    if not settings.SUPABASE_JWT_SECRET:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Configuration d'authentification incomplète (SUPABASE_JWT_SECRET absent).",
-        )
+    """Jeton d'accès signé (HS256), de courte durée et révocable (`jti`)."""
+    maintenant = datetime.now(timezone.utc)
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({
-        "exp": expire,
-        "aud": "authenticated",
-        "role": "authenticated"
+        "iat": maintenant,
+        "exp": maintenant + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)),
+        "jti": uuid.uuid4().hex,
+        "typ": "access",
     })
-    return jwt.encode(to_encode, settings.SUPABASE_JWT_SECRET, algorithm=settings.ALGORITHM)
+    return jwt.encode(to_encode, _secret(), algorithm=settings.ALGORITHM)

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.moteur import MoteurIndisponible
+from app.services.stockage import StockageIndisponible
 from app.routers import (
     auth, dossiers, etablissements, salaries, contrats, variables, bulletins,
     constantes, plan_paie, reclamations, secteurs, salaries_hr, departements,
@@ -32,6 +33,12 @@ if settings.BUGSINK_DSN:
         # y sont limitées (en-tête x-sentry-rate-limits) et consomment le quota
         # au détriment des erreurs. Désactivées par défaut.
         traces_sample_rate=settings.BUGSINK_TRACES_SAMPLE_RATE,
+    )
+
+if not settings.REDIS_URL and not settings.DEBUG:
+    logger.warning(
+        "REDIS_URL absent : sessions et limiteurs de débit tenus en mémoire. "
+        "Acceptable pour une instance unique ; les sessions sont perdues au redémarrage."
     )
 
 # En mode développement avec SQLite, on initialise automatiquement les tables
@@ -105,6 +112,15 @@ async def moteur_indisponible_handler(request: Request, exc: MoteurIndisponible)
     return JSONResponse(
         status_code=503,
         content={"detail": "Le moteur de calcul de paie est momentanément indisponible. Réessayez dans un instant."},
+    )
+
+
+@app.exception_handler(StockageIndisponible)
+async def stockage_indisponible_handler(request: Request, exc: StockageIndisponible):
+    logger.error("Stockage des sessions (Redis) indisponible : %s", exc)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Le service d'authentification est momentanément indisponible. Réessayez dans un instant."},
     )
 
 

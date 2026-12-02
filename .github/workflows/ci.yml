@@ -6,9 +6,38 @@ on:
   pull_request:
 
 jobs:
-  backend:
-    name: Tests backend (moteur de paie + API)
+  moteur:
+    name: Moteur de paie (Go)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: moteur-paie
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: moteur-paie/go.mod
+          cache-dependency-path: moteur-paie/go.sum
+
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests
+        run: go test -race ./...
+
+  backend:
+    name: Tests backend (API + moteur gRPC + Redis)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -20,6 +49,12 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: backend/requirements.txt
+
+      # Le harnais de tests compile et démarre le sidecar Go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: moteur-paie/go.mod
+          cache-dependency-path: moteur-paie/go.sum
 
       - name: Installer les dépendances
         run: |
@@ -33,7 +68,9 @@ jobs:
       - name: Lancer les tests
         env:
           # Les tests configurent eux-mêmes une base SQLite jetable.
-          SUPABASE_JWT_SECRET: secret-de-ci-uniquement
+          JWT_SECRET: secret-de-ci-uniquement
+          # Sessions et limiteurs sur un vrai Redis (vidé entre les tests).
+          REDIS_URL_TESTS: redis://localhost:6379/15
         run: python -m unittest discover -s tests -t . -v
 
   frontend:

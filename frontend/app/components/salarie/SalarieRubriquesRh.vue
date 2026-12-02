@@ -185,9 +185,9 @@ const telechargerDocument = async (url) => {
     ? `/salaries/documents/${url.split('/uploads/').pop()}`
     : (url.includes('/api/v1') ? url.slice(url.indexOf('/api/v1') + '/api/v1'.length) : url)
   try {
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const reponse = await fetch(`${apiBase}${chemin}`, {
-      headers: { Authorization: `Bearer ${token.value}` }
+      headers: { Authorization: `Bearer ${await jetonValide()}` }
     })
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`)
 

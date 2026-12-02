@@ -1,52 +1,110 @@
+# Pile PayOHADA complète : Postgres + Redis + moteur de paie (Go, gRPC) +
+# API FastAPI + Caddy (frontend statique et proxy /api).
+#
+#   cp .env.example .env    # puis renseigner au minimum JWT_SECRET et POSTGRES_PASSWORD
+#   docker compose up -d --build
+#   → http://localhost:8080
+#
+# Seul Caddy est exposé. Postgres, Redis et le moteur restent sur le réseau
+# interne : le moteur de paie n'a ni authentification ni TLS et ne doit
+# jamais être publié.
+name: payohada
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-payohada}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@postgres:5432/${POSTGRES_DB:-payohada}
+  REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+  MOTEUR_PAIE_ADDR: moteur-paie:50051
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
+  REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+  FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}
+  # Cloisonnement par cabinet (ex. payohada.cloud) ; vide = désactivé.
+  DOMAINES_PLATEFORME: ${DOMAINES_PLATEFORME:-}
+  DEBUG: ${DEBUG:-false}
+  BUGSINK_DSN: ${BUGSINK_DSN:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-PayOHADA}
+
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-payohada}
+      POSTGRES_USER: ${POSTGRES_USER:-payohada}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Schéma initial, appliqué une seule fois à la création du volume. Les
+      # évolutions sont ensuite appliquées par l'API au démarrage.
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AOF : les sessions survivent à un redémarrage de Redis.
+    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec $${REDIS_PASSWORD:+--requirepass $$REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a $$REDIS_PASSWORD} --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  moteur-paie:
+    build:
+      context: ./moteur-paie
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${MOTEUR_LOG_LEVEL:-info}
+    expose:
+      - "50051"
 
   backend:
     build:
       context: ./backend
-      dockerfile: Dockerfile
-    container_name: payohada-backend
     restart: unless-stopped
+    environment: *backend-env
     expose:
       - "8000"
-    environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - SUPABASE_URL=${SUPABASE_URL}  
-      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
-      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
-      # Cloisonnement par cabinet (ex. payohada.cloud) ; vide = désactivé.
-      - DOMAINES_PLATEFORME=${DOMAINES_PLATEFORME:-}
-    networks:
-      - payohada-test
-    
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      moteur-paie:
+        condition: service_healthy
 
   caddy:
     build:
       context: .
       dockerfile: ./frontend/Dockerfile
       args:
-        NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE}
-        NUXT_PUBLIC_SUPABASE_URL: ${NUXT_PUBLIC_SUPABASE_URL}
-        NUXT_PUBLIC_SUPABASE_ANON_KEY: ${NUXT_PUBLIC_SUPABASE_ANON_KEY}
-        NUXT_PUBLIC_BUGSINK_DSN: ${NUXT_PUBLIC_BUGSINK_DSN}
-    expose:
-      - 80
-    environment:
-      - NUXT_PUBLIC_SUPABASE_URL=${NUXT_PUBLIC_SUPABASE_URL}
-      - NUXT_PUBLIC_SUPABASE_ANON_KEY=${NUXT_PUBLIC_SUPABASE_ANON_KEY}
-      - NUXT_PUBLIC_API_BASE=${NUXT_PUBLIC_API_BASE}
+        NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-/api/v1}
+        NUXT_PUBLIC_BUGSINK_DSN: ${NUXT_PUBLIC_BUGSINK_DSN:-}
+        NUXT_PUBLIC_BUGSINK_ENVIRONMENT: ${NUXT_PUBLIC_BUGSINK_ENVIRONMENT:-production}
+        NUXT_PUBLIC_N8N_CHAT_WEBHOOK: ${NUXT_PUBLIC_N8N_CHAT_WEBHOOK:-}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
-    develop:
-      watch:
-        - action: sync+restart 
-          path: ./frontend/dist 
-          target: /srv
-    networks:
-      - payohada-test
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - backend
 
-networks:
-  payohada-test:
-    external: true
-
-
-
+volumes:
+  postgres-data:
+  redis-data:

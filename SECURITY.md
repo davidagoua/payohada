@@ -108,7 +108,7 @@ activer la protection de branche et l'analyse `gitleaks` (déjà câblée dans
 
 ## 2. Modèle d'authentification et d'autorisation
 
-- **Jeton** : JWT HS256 signé avec `SUPABASE_JWT_SECRET`, durée 24 h.
+- **Jetons** : jeton d'accès JWT HS256 signé avec `JWT_SECRET`, durée 15 min, révocable (`jti`) ; jeton de rafraîchissement opaque à usage unique, en cookie `httpOnly` `Secure` `SameSite=Strict`, stocké (empreinte SHA-256) dans Redis. Un jeton rejoué révoque toute la session ; un changement de mot de passe ferme toutes les sessions.
 - **Aucune création implicite de compte** : un `sub` inconnu est rejeté
   (`app/services/security.py`). C'était auparavant une voie d'escalade.
 - **Mots de passe** : PBKDF2-SHA256, 100 000 itérations, comparaison en temps
@@ -182,13 +182,15 @@ remboursements de prêts appliqués lors de la validation, ce qui rend le cycle
 
 ## 4. Points de vigilance restants
 
-1. **Jeton en `localStorage`** (`frontend/app/composables/useSupabase.ts`) : une
-   XSS permet de l'exfiltrer. Cible : cookie `httpOnly` + `SameSite=Strict` émis
-   par le backend.
+1. ~~**Jeton en `localStorage`**~~ : résolu. Le jeton d'accès vit en mémoire
+   (`frontend/app/composables/useAuth.ts`) et le jeton de rafraîchissement dans
+   un cookie `httpOnly`. Une XSS peut encore agir pendant la session, mais ne
+   peut plus exfiltrer de jeton durable.
 2. **`ssr: false`** : la SPA ne rend rien côté serveur ; tout le contrôle d'accès
    d'interface est client. L'API reste la seule autorité.
-3. **Limiteur de débit en mémoire** : par instance. Un déploiement multi-instances
-   nécessite un compteur partagé (Redis, déjà présent dans `coolify-compose.yaml`).
+3. ~~**Limiteur de débit en mémoire**~~ : résolu. Les compteurs sont dans Redis
+   (`REDIS_URL`) et partagés entre instances. Si Redis tombe, ils laissent passer
+   les requêtes (journalisé).
 4. **Artefacts versionnés** : `paie.db`, `backend/test.db` et `backend/dist/`
    sont encore suivis par Git alors qu'ils sont désormais ignorés. Les retirer
    de l'index quand c'est possible :

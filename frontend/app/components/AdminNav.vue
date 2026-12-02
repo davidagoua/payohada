@@ -5,7 +5,7 @@
  * Réservés au cabinet (vue d'ensemble, utilisateurs, référentiels en lecture).
  * L'administrateur plateforme navigue par la barre principale du layout.
  */
-const { user } = useSupabase()
+const { user } = useAuth()
 const route = useRoute()
 
 const estAdminPlateforme = computed(() => !!user.value?.is_admin)

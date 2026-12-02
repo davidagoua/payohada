@@ -1,5 +1,5 @@
 <script setup>
-const { user } = useSupabase()
+const { user } = useAuth()
 const { get } = useApi()
 const toast = useToast()
 

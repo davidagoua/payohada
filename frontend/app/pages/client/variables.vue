@@ -1,5 +1,5 @@
 <script setup>
-const { user, token } = useSupabase()
+const { user, jetonValide } = useAuth()
 const { get, post, del } = useApi()
 const toast = useToast()
 const config = useRuntimeConfig()
@@ -341,7 +341,7 @@ const handleExportExcel = async () => {
     })
     const url = `${apiBase}/dossiers/${dossier.value.id}/export-variables-excel?${params}`
     const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${token.value}` }
+      headers: { Authorization: `Bearer ${await jetonValide()}` }
     })
     if (!response.ok) throw new Error("Échec du téléchargement")
     const blob = await response.blob()
@@ -373,7 +373,7 @@ const handleImportExcel = async (event) => {
     formData.append('fichier', file)
     const response = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token.value}` },
+      headers: { Authorization: `Bearer ${await jetonValide()}` },
       body: formData
     })
     if (!response.ok) {

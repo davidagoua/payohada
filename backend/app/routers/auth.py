@@ -1,6 +1,12 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from typing import Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
+from jwt import InvalidTokenError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -10,7 +16,7 @@ from app.schemas.utilisateur import (
     MotDePasseOublieRequest, ReinitialisationMotDePasseRequest,
 )
 from app.services.security import (
-    get_current_user, verify_password, get_password_hash, create_access_token,
+    get_current_user, verify_password, get_password_hash, decoder_jeton,
     validate_password_strength, cabinet_est_suspendu,
 )
 from app.services.rate_limit import (
@@ -18,6 +24,10 @@ from app.services.rate_limit import (
     reinitialisation_compte_limiter, reinitialisation_ip_limiter, reset_token_limiter,
 )
 from app.services import password_reset
+from app.services.sessions import (
+    JetonsSession, SessionInvalide, duree_refresh, fermer_session, fermer_toutes_les_sessions,
+    ouvrir_session, renouveler_session,
+)
 from app.services.email import send_email
 from app.services.email_templates import email_reinitialisation_mot_de_passe
 from app.models.models import Utilisateur
@@ -49,13 +59,38 @@ def _find_user_by_email(db: Session, email: str) -> Utilisateur | None:
     )
 
 
-def _donnees_jeton(db: Session, user: Utilisateur) -> dict:
-    """Contenu du jeton de session : l'espace (`dom`) le lie à l'adresse du cabinet."""
-    donnees = {"sub": user.supabase_uid, "email": user.email}
-    espace = cle_jeton_du_compte(user, db)
-    if espace:
-        donnees["dom"] = espace
-    return donnees
+def _poser_cookie(response: Response, refresh: str) -> None:
+    """Cookie httpOnly du jeton de rafraîchissement, limité aux routes d'authentification."""
+    response.set_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        value=refresh,
+        max_age=duree_refresh(),
+        path=settings.REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        samesite="strict",
+    )
+
+
+def _effacer_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        path=settings.REFRESH_COOKIE_PATH,
+        httponly=True,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        samesite="strict",
+    )
+
+
+def _reponse_session(response: Response, jetons: JetonsSession, **contenu) -> dict:
+    """Pose le cookie et construit la réponse commune aux ouvertures de session."""
+    _poser_cookie(response, jetons.refresh_token)
+    return {
+        "access_token": jetons.access_token,
+        "token_type": "bearer",
+        "expires_in": jetons.expires_in,
+        **contenu,
+    }
 
 
 def _infos_cabinet(db: Session, user: Utilisateur) -> dict:
@@ -137,7 +172,9 @@ def espace_courant(http_request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/login")
-def login(request: LoginRequest, http_request: Request, db: Session = Depends(get_db)):
+def login(
+    request: LoginRequest, http_request: Request, response: Response, db: Session = Depends(get_db),
+):
     """Connexion par email et mot de passe (cabinet, client ou salarié)."""
     email = (request.email or "").strip().lower()
     source = client_ip(http_request)
@@ -196,22 +233,78 @@ def login(request: LoginRequest, http_request: Request, db: Session = Depends(ge
 
     compte_rate_limiter.reset(f"login:email:{email}")
 
-    access_token = create_access_token(data=_donnees_jeton(db, user))
+    return _reponse_session(response, ouvrir_session(db, user), user=_build_user_payload(user, _nom_dossier(user), db))
 
-    nom_dossier = None
+
+def _nom_dossier(user: Utilisateur) -> Optional[str]:
     if user.dossier_id and user.dossier_client:
-        nom_dossier = user.dossier_client.nom_dossier
+        return user.dossier_client.nom_dossier
+    return None
 
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "user": _build_user_payload(user, nom_dossier, db),
-    }
+
+class RefreshRequest(BaseModel):
+    """Corps facultatif de /auth/refresh, pour les clients sans cookie."""
+    refresh_token: Optional[str] = None
+
+
+def _refus_session(detail: str) -> JSONResponse:
+    """401 qui efface aussi le cookie de rafraîchissement devenu inutile."""
+    reponse = JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": detail},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    _effacer_cookie(reponse)
+    return reponse
+
+
+@router.post("/refresh")
+def rafraichir(
+    http_request: Request,
+    response: Response,
+    corps: Optional[RefreshRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    """Renouvelle la session à partir du jeton de rafraîchissement (cookie).
+
+    Le jeton présenté est consommé et remplacé : il ne peut servir qu'une fois.
+    """
+    refresh = http_request.cookies.get(settings.REFRESH_COOKIE_NAME) or (corps.refresh_token if corps else None)
+    try:
+        user, jetons = renouveler_session(db, refresh)
+    except SessionInvalide as exc:
+        return _refus_session(str(exc))
+
+    # Mêmes contrôles qu'à la connexion : cloisonnement et suspension.
+    if not compte_autorise_sur(user, espace_de_la_requete(http_request), db) or cabinet_est_suspendu(db, user):
+        fermer_session(jetons.refresh_token)
+        return _refus_session("Session non valable sur cette adresse.")
+
+    return _reponse_session(response, jetons, user=_build_user_payload(user, _nom_dossier(user), db))
+
+
+@router.post("/logout")
+def deconnexion(
+    http_request: Request,
+    response: Response,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+):
+    """Ferme la session : jeton de rafraîchissement et jeton d'accès révoqués."""
+    payload = None
+    if credentials is not None:
+        try:
+            payload = decoder_jeton(credentials.credentials)
+        except InvalidTokenError:
+            payload = None
+    fermer_session(http_request.cookies.get(settings.REFRESH_COOKIE_NAME), payload)
+    _effacer_cookie(response)
+    return {"message": "Déconnecté."}
 
 
 @router.post("/change-password")
 def change_password(
     request: ChangePasswordRequest,
+    response: Response,
     current_user: Utilisateur = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -238,10 +331,13 @@ def change_password(
     db.commit()
     db.refresh(current_user)
 
-    return {
-        "message": "Mot de passe mis à jour avec succès.",
-        "is_default_password": False
-    }
+    # Les autres appareils sont déconnectés ; celui-ci reçoit une session neuve.
+    fermer_toutes_les_sessions(current_user)
+    return _reponse_session(
+        response, ouvrir_session(db, current_user),
+        message="Mot de passe mis à jour avec succès.",
+        is_default_password=False,
+    )
 
 
 MESSAGE_MOT_DE_PASSE_OUBLIE = (
@@ -397,6 +493,8 @@ def reset_password(
     password_reset.consommer_jeton(db, enregistrement)
     password_reset.invalider_tous_les_jetons(db, utilisateur.id)
     db.commit()
+    # Un mot de passe réinitialisé ferme toutes les sessions ouvertes.
+    fermer_toutes_les_sessions(utilisateur)
 
     logger.info("Mot de passe réinitialisé pour %s", utilisateur.email)
 
@@ -409,6 +507,7 @@ def reset_password(
 def signup_cabinet(
     request: CabinetSignupRequest,
     http_request: Request,
+    response: Response,
     db: Session = Depends(get_db)
 ):
     """Inscription d'un nouveau cabinet de paie.
@@ -448,12 +547,9 @@ def signup_cabinet(
     db.commit()
     db.refresh(new_user)
 
-    access_token = create_access_token(data=_donnees_jeton(db, new_user))
-
-    return {
-        "access_token": access_token,
+    return _reponse_session(
+        response, ouvrir_session(db, new_user),
         #: Adresse de l'espace du cabinet : le frontend y redirige si besoin.
-        "url_espace": url_espace(new_user.sous_domaine),
-        "token_type": "bearer",
-        "user": _build_user_payload(new_user, db=db),
-    }
+        url_espace=url_espace(new_user.sous_domaine),
+        user=_build_user_payload(new_user, db=db),
+    )

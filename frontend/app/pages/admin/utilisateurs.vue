@@ -11,7 +11,7 @@ definePageMeta({
   layout: 'default'
 })
 
-const { user } = useSupabase()
+const { user } = useAuth()
 const { get, post, put } = useApi()
 const toast = useToast()
 

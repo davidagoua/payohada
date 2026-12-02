@@ -13,9 +13,10 @@ sys.path.insert(0, str(BACKEND_DIR))
 TEST_DB_PATH = pathlib.Path(__file__).resolve().parent / "_test_payohada.sqlite3"
 
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
-os.environ["SUPABASE_JWT_SECRET"] = "secret-de-test-uniquement-pour-la-suite"
-os.environ["SUPABASE_URL"] = ""
-os.environ["SUPABASE_ANON_KEY"] = ""
+os.environ["JWT_SECRET"] = "secret-de-test-uniquement-pour-la-suite"
+# Sessions et limiteurs en mémoire, sauf si REDIS_URL_TESTS désigne un Redis
+# jetable (la suite le vide entre les tests).
+os.environ["REDIS_URL"] = os.environ.get("REDIS_URL_TESTS", "")
 os.environ["DEBUG"] = "true"
 os.environ["BUGSINK_DSN"] = ""
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
@@ -38,6 +39,7 @@ from app.database_seeder import seed_database  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import models as M  # noqa: E402
 from app.services.rate_limit import reinitialiser_tous_les_limiteurs  # noqa: E402
+from app.services.stockage import sessions  # noqa: E402
 from app.services.security import create_access_token, get_password_hash  # noqa: E402
 
 
@@ -53,6 +55,7 @@ def reset_database() -> None:
     finally:
         db.close()
     reinitialiser_tous_les_limiteurs()
+    sessions().vider()
 
 
 def _override_get_db():

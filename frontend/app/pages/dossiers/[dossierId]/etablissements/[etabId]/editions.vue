@@ -136,7 +136,7 @@ const telecharger = async (format) => {
   exportEnCours.value = format
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const apiBase = resoudreApiBase(config.public.apiBase)
     const reponse = await fetch(
       `${apiBase}/editions/${codeSelectionne.value}/export?format=${format}`,
@@ -144,7 +144,7 @@ const telecharger = async (format) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token.value}`
+          Authorization: `Bearer ${await jetonValide()}`
         },
         body: JSON.stringify(corpsRequete.value)
       }

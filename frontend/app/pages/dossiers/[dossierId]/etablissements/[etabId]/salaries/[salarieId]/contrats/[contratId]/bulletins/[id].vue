@@ -516,10 +516,10 @@ const triggerPrint = () => {
 const telechargerPdf = async () => {
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const apiBase = resoudreApiBase(config.public.apiBase)
     const reponse = await fetch(`${apiBase}/bulletins/${bulletinId}/pdf`, {
-      headers: { Authorization: `Bearer ${token.value}` }
+      headers: { Authorization: `Bearer ${await jetonValide()}` }
     })
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`)
 

@@ -135,10 +135,10 @@ const telechargerAnnuel = async (document) => {
   const extension = document === 'disa' ? 'xlsx' : 'pdf'
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const reponse = await fetch(
       `${resoudreApiBase(config.public.apiBase)}/etablissements/${props.etabId}/declarations-annuelles/${annee.value}/${document}`,
-      { headers: { Authorization: `Bearer ${token.value}` } }
+      { headers: { Authorization: `Bearer ${await jetonValide()}` } }
     )
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`)
     const lien = window.document.createElement('a')
@@ -192,9 +192,9 @@ const generer = async () => {
 const telecharger = async (declaration) => {
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const reponse = await fetch(`${resoudreApiBase(config.public.apiBase)}/declarations-cnps/${declaration.id}/fichier`, {
-      headers: { Authorization: `Bearer ${token.value}` }
+      headers: { Authorization: `Bearer ${await jetonValide()}` }
     })
     if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`)
     const lien = document.createElement('a')

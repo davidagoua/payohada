@@ -37,7 +37,7 @@ function redirectionAutorisee(): boolean {
 }
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { token, user, initialized, ensureInitialized } = useSupabase()
+  const { token, user, initialized, ensureInitialized } = useAuth()
 
   // La session doit être restaurée avant de décider quoi que ce soit.
   if (!initialized.value) {

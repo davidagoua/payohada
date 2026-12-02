@@ -90,13 +90,13 @@ const telechargerPdfLot = async () => {
   telechargementEnCours.value = true
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const apiBase = resoudreApiBase(config.public.apiBase)
     const reponse = await fetch(`${apiBase}/bulletins/pdf-lot`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token.value}`
+        Authorization: `Bearer ${await jetonValide()}`
       },
       body: JSON.stringify({ bulletin_ids: identifiants, affichage: affichage.value })
     })

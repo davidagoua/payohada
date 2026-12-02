@@ -38,9 +38,12 @@ La suite couvre le moteur de paie (CNPS, ITS, RICF, heures supplémentaires,
 absences, prêts, mode net→brut, idempotence) et le contrôle d'accès de l'API
 (isolation multi-tenant, rôles, pièces jointes, anti brute-force).
 
+> Architecture (moteur de paie Go, Redis, sessions) : voir `docs/architecture.md`.
+> Bascule depuis Supabase : voir `docs/migration-supabase.md`.
+
 ##  Migrations de base de données
 
-**La base de production est le PostgreSQL de Supabase : `backend/schema.sql` est
+**La base de production est un PostgreSQL 17 standard : `backend/schema.sql` est
 la source de vérité du schéma.** Toute modification de la base doit y être
 ajoutée, **de manière incrémentale**, dans la section
 `MIGRATION INCREMENTALE` située à la fin du fichier — sans réécrire les
@@ -55,7 +58,7 @@ fichier (à partir du repère `-- MIGRATION INCREMENTALE`) :
 # Extraction de la partie incrémentale
 sed -n '/-- MIGRATION INCREMENTALE/,$p' backend/schema.sql > /tmp/migration.sql
 
-# Relecture puis application sur la base Supabase
+# Relecture puis application sur la base de production
 psql "$DATABASE_URL" --single-transaction -f /tmp/migration.sql
 ```
 
@@ -92,9 +95,10 @@ bun run dev              # Lance le serveur sur http://localhost:3000
 
 ### Variables d'environnement Backend (`backend/.env`)
 - `DATABASE_URL` : Chaîne de connexion PostgreSQL (`postgresql://...`) ou SQLite (`sqlite:///./paie.db`).
-- `SUPABASE_URL` : URL du projet Supabase pour l'authentification externe.
-- `SUPABASE_ANON_KEY` : Clé anonyme Supabase.
-- `SUPABASE_JWT_SECRET` : Clé secrète pour la signature des JWT locaux et Supabase.
+- `JWT_SECRET` : clé HS256 de signature des jetons d'accès (l'ancien nom `SUPABASE_JWT_SECRET` est encore lu).
+- `REDIS_URL` : Redis des sessions et des limiteurs de débit (vide : stockage en mémoire, développement uniquement).
+- `MOTEUR_PAIE_ADDR`, `MOTEUR_PAIE_TIMEOUT` : adresse et délai du moteur de paie (sidecar Go, gRPC).
+- `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `REFRESH_COOKIE_SECURE` : durées de session et cookie de rafraîchissement.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` : Configuration d'envoi d'emails.
 - `CORS_ORIGINS` : origines autorisées, séparées par des virgules (obligatoire en production).
 - `DEBUG` : `false` en production (désactive `/api/v1/docs` et le détail des erreurs).
@@ -157,8 +161,6 @@ Points d'attention :
 ### Variables d'environnement Frontend (`frontend/.env`)
 - `NUXT_PUBLIC_API_BASE` : URL de base de l'API, **préfixe `/api/v1` inclus**
   (ex: `http://localhost:8000/api/v1`).
-- `NUXT_PUBLIC_SUPABASE_URL` : URL Supabase frontend.
-- `NUXT_PUBLIC_SUPABASE_ANON_KEY` : Clé anon Supabase.
 - `NUXT_PUBLIC_BUGSINK_DSN` : facultatif (télémétrie d'erreurs).
 - `NUXT_PUBLIC_N8N_CHAT_WEBHOOK` : facultatif ; si vide, le chatbot est masqué.
 
@@ -432,7 +434,7 @@ logiciel_paie/
 ├── frontend/
 │   ├── app/
 │   │   ├── components/            # BulletinVariablesModales, etablissement/ (onglets Infos, Bulletins), salarie/ (rubriques RH)
-│   │   ├── composables/           # useSupabase.ts (session & rôles), useApi.ts, useRessourceRh.ts (rubriques RH)
+│   │   ├── composables/           # useAuth.ts (session, renouvellement & rôles), useApi.ts, useRessourceRh.ts (rubriques RH)
 │   │   ├── utils/format.ts        # formatXOF, getPeriodLabel, normaliserRecherche (auto-importés)
 │   │   ├── middleware/auth.global.ts # Garde de navigation par rôle (confort, pas sécurité)
 │   │   ├── layouts/default.vue    # Layout adaptatif avec barre de navigation par plateforme
@@ -911,15 +913,15 @@ Seules cinq routes en sont dispensées, car elles ne modifient pas la base :
 accessibles à qui a accès à la donnée.
 
 #### Clé de signature des jetons
-`SUPABASE_JWT_SECRET` est la clé HS256 qui signe et vérifie tous les jetons.
+`JWT_SECRET` est la clé HS256 qui signe et vérifie tous les jetons d'accès.
 Sa fuite permet de forger un jeton pour n'importe quel compte, administrateur
 compris.
 
 Le démarrage est **refusé** si cette valeur est vide ou correspond à une valeur
-publique connue (notamment le placeholder de la documentation Supabase
-`your-super-secret-jwt-token-with-at-least-32-characters-long`). La valeur réelle
-se trouve dans Supabase : *Project Settings → API → JWT Secret*. Elle ne doit
-figurer que dans l'environnement, jamais dans le dépôt.
+publique connue (notamment le placeholder
+`your-super-secret-jwt-token-with-at-least-32-characters-long`). La générer avec
+`openssl rand -hex 32`. Elle ne doit figurer que dans l'environnement, jamais
+dans le dépôt.
 
 #### Journalisation des erreurs (Bugsink / Sentry)
 L'intégration est pilotée par l'environnement : aucun DSN n'est écrit dans le code.

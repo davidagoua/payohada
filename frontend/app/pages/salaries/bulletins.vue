@@ -1,6 +1,6 @@
 <script setup>
 const { get, post } = useApi()
-const { user } = useSupabase()
+const { user } = useAuth()
 const toast = useToast()
 
 const bulletins = ref([])

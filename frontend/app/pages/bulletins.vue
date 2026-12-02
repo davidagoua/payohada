@@ -420,7 +420,7 @@ const handleExportExcel = async () => {
   excelExporting.value = true
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const apiBase = resoudreApiBase(config.public.apiBase)
     const params = new URLSearchParams({
       mois: String(selectedMois.value),
@@ -428,7 +428,7 @@ const handleExportExcel = async () => {
     })
     const url = `${apiBase}/dossiers/${selectedDossierId.value}/export-variables-excel?${params}`
     const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${token.value}` }
+      headers: { Authorization: `Bearer ${await jetonValide()}` }
     })
     if (!response.ok) throw new Error('Export échoué')
     const blob = await response.blob()
@@ -462,7 +462,7 @@ const handleImportExcel = async (event) => {
   showImportResult.value = false
   try {
     const config = useRuntimeConfig()
-    const { token } = useSupabase()
+    const { jetonValide } = useAuth()
     const apiBase = resoudreApiBase(config.public.apiBase)
     const params = new URLSearchParams({
       mois: String(selectedMois.value),
@@ -473,7 +473,7 @@ const handleImportExcel = async (event) => {
     formData.append('fichier', file)
     const response = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token.value}` },
+      headers: { Authorization: `Bearer ${await jetonValide()}` },
       body: formData
     })
     if (!response.ok) {

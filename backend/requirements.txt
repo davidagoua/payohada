@@ -18,6 +18,8 @@ psycopg[binary]==3.3.8
 # app/moteur/_gen par scripts/gen-proto.sh (grpcio-tools, outil de dev).
 grpcio==1.76.0
 protobuf==6.33.6
+# Sessions (jetons de rafraîchissement, révocations) et limiteurs de débit.
+redis==7.2.2
 sentry-sdk[fastapi]==2.65.0
 openpyxl==3.1.5
 xlrd==2.0.2

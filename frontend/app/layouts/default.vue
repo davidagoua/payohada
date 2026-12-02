@@ -1,7 +1,7 @@
 <script setup>
 import { accueilEntreprise, estCompteEntreprise } from '~/utils/authNavigation'
 
-const { user, logout } = useSupabase()
+const { user, logout } = useAuth()
 const { openModal: openPasswordModal, checkAndSuggest: checkPasswordSuggestion } = useChangePasswordModal()
 const { get } = useApi()
 const route = useRoute()

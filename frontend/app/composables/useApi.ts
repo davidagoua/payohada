@@ -31,25 +31,33 @@ export const extractFieldErrors = (error: any): Record<string, string> => {
 
 export const useApi = () => {
   const config = useRuntimeConfig()
-  const { token, logout } = useSupabase()
+  const { token, logout, rafraichir } = useAuth()
   const toast = useToast()
 
-  const apiFetch = async (path: string, options: any = {}) => {
-    const apiBase = resoudreApiBase(config.public.apiBase)
-    const url = `${apiBase}${path}`
-
+  const appel = (url: string, options: any) => {
     // Cloner et injecter les en-têtes d'authentification
     const headers = { ...options.headers }
     if (token.value) {
       headers['Authorization'] = `Bearer ${token.value}`
     }
+    return $fetch(url, { ...options, headers })
+  }
+
+  const apiFetch = async (path: string, options: any = {}) => {
+    const apiBase = resoudreApiBase(config.public.apiBase)
+    const url = `${apiBase}${path}`
 
     try {
-      const response = await $fetch(url, {
-        ...options,
-        headers
-      })
-      return response
+      try {
+        return await appel(url, options)
+      } catch (premiere: any) {
+        // Jeton d'accès expiré : on renouvelle la session une fois, puis on rejoue.
+        const statut = premiere.status || premiere.response?.status
+        if (statut === 401 && token.value && await rafraichir()) {
+          return await appel(url, options)
+        }
+        throw premiere
+      }
     } catch (error: any) {
       console.error(`API Error on ${path}:`, error)
       

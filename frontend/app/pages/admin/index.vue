@@ -3,7 +3,7 @@ definePageMeta({
   layout: 'default'
 })
 
-const { user } = useSupabase()
+const { user } = useAuth()
 
 // L'administrateur plateforme arrive ici sur le pilotage du SaaS ; le cabinet
 // y administre ses membres et consulte les référentiels.

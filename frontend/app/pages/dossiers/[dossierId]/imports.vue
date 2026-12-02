@@ -9,7 +9,7 @@
  */
 const route = useRoute()
 const { get, post, fetch: apiFetch } = useApi()
-const { token } = useSupabase()
+const { jetonValide } = useAuth()
 const toast = useToast()
 const config = useRuntimeConfig()
 
@@ -193,7 +193,7 @@ const telechargerModele = async () => {
   try {
     const reponse = await fetch(
       `${resoudreApiBase(config.public.apiBase)}/imports/modeles/${typeSelectionne.value}`,
-      { headers: { Authorization: `Bearer ${token.value}` } }
+      { headers: { Authorization: `Bearer ${await jetonValide()}` } }
     )
     if (!reponse.ok) throw new Error('Téléchargement impossible')
     const blob = await reponse.blob()

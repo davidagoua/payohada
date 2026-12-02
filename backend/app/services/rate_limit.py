@@ -1,8 +1,15 @@
-"""Limiteur de débit en mémoire, sans dépendance externe.
+"""Limiteurs de débit à fenêtre glissante (anti brute-force).
 
-Suffisant pour une instance unique (déploiement actuel). Pour un déploiement
-multi-instances, remplacer par un compteur partagé (Redis).
+Avec `REDIS_URL`, les compteurs vivent dans Redis : ils sont partagés entre
+workers et instances, et un attaquant ne peut plus contourner le quota en
+tombant sur un autre processus. Sans Redis (développement, tests), ils sont
+tenus en mémoire.
+
+Si Redis devient injoignable, le limiteur laisse passer la requête et
+journalise l'incident : bloquer toutes les connexions serait pire que
+suspendre temporairement la protection.
 """
+import logging
 import threading
 import time
 from collections import defaultdict, deque
@@ -11,40 +18,68 @@ from typing import Deque, Dict
 from fastapi import HTTPException, Request, status
 
 from app.config import settings
+from app.services import stockage
+
+logger = logging.getLogger(__name__)
 
 
 class SlidingWindowRateLimiter:
-    def __init__(self, max_attempts: int, window_seconds: int):
+    def __init__(self, nom: str, max_attempts: int, window_seconds: int):
+        #: Nom du limiteur : espace de clés distinct dans Redis.
+        self.nom = nom
         self.max_attempts = max_attempts
         self.window_seconds = window_seconds
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
+    @staticmethod
+    def _refuser(attente: float) -> None:
+        retry_after = int(attente) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Trop de tentatives de connexion. "
+                f"Réessayez dans {retry_after} secondes."
+            ),
+            headers={"Retry-After": str(retry_after)},
+        )
+
     def check(self, key: str) -> None:
         """Lève une 429 si la clé a dépassé le quota sur la fenêtre glissante."""
+        if stockage.client_redis() is not None:
+            try:
+                attente = stockage.tentative_redis(self.nom, key, self.max_attempts, self.window_seconds)
+            except Exception as exc:  # noqa: BLE001 - Redis injoignable : on laisse passer
+                logger.error("Limiteur « %s » inopérant (Redis) : %s", self.nom, exc)
+                return
+            if attente is not None:
+                self._refuser(attente)
+            return
+
         now = time.monotonic()
         with self._lock:
             hits = self._hits[key]
             while hits and now - hits[0] > self.window_seconds:
                 hits.popleft()
             if len(hits) >= self.max_attempts:
-                retry_after = int(self.window_seconds - (now - hits[0])) + 1
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=(
-                        "Trop de tentatives de connexion. "
-                        f"Réessayez dans {retry_after} secondes."
-                    ),
-                    headers={"Retry-After": str(retry_after)},
-                )
+                self._refuser(self.window_seconds - (now - hits[0]))
             hits.append(now)
 
     def reset(self, key: str) -> None:
+        if stockage.client_redis() is not None:
+            try:
+                stockage.effacer_redis(self.nom, key)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Remise à zéro du limiteur « %s » impossible : %s", self.nom, exc)
+            return
         with self._lock:
             self._hits.pop(key, None)
 
     def reset_all(self) -> None:
         """Vide le compteur (tests, ou réinitialisation administrative)."""
+        if stockage.client_redis() is not None:
+            stockage.effacer_redis(self.nom)
+            return
         with self._lock:
             self._hits.clear()
 
@@ -70,6 +105,7 @@ def client_ip(request: Request) -> str:
 
 #: Quota par compte ciblé : protège un compte précis du bourrage d'identifiants.
 compte_rate_limiter = SlidingWindowRateLimiter(
+    "login-compte",
     max_attempts=settings.LOGIN_MAX_ATTEMPTS,
     window_seconds=settings.LOGIN_WINDOW_SECONDS,
 )
@@ -77,6 +113,7 @@ compte_rate_limiter = SlidingWindowRateLimiter(
 #: Quota par adresse source : volontairement plus large, pour ne pas bloquer
 #: tout un réseau (NAT d'entreprise) à cause d'un seul utilisateur.
 ip_rate_limiter = SlidingWindowRateLimiter(
+    "login-ip",
     max_attempts=settings.LOGIN_MAX_ATTEMPTS * 5,
     window_seconds=settings.LOGIN_WINDOW_SECONDS,
 )
@@ -85,16 +122,19 @@ ip_rate_limiter = SlidingWindowRateLimiter(
 #: ceux de la connexion pour qu'un utilisateur bloqué en connexion puisse
 #: toujours récupérer son accès.
 reinitialisation_compte_limiter = SlidingWindowRateLimiter(
+    "reset-compte",
     max_attempts=5,
     window_seconds=900,
 )
 reinitialisation_ip_limiter = SlidingWindowRateLimiter(
+    "reset-ip",
     max_attempts=20,
     window_seconds=900,
 )
 #: Protège l'endpoint de consommation du jeton (le jeton fait 256 bits, mais on
 #: ne laisse pas pour autant un attaquant marteler l'API).
 reset_token_limiter = SlidingWindowRateLimiter(
+    "reset-jeton",
     max_attempts=20,
     window_seconds=900,
 )

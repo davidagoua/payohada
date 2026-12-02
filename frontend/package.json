@@ -20,7 +20,6 @@
     "@primeuix/themes": "2.0.3",
     "@primevue/nuxt-module": "4.5.5",
     "@sentry/vue": "^10.65.0",
-    "@supabase/supabase-js": "^2.108.1",
     "@tailwindcss/vite": "^4.3.5",
     "nuxt": "^4.4.8",
     "nuxt-email-renderer": "2.8.0",
