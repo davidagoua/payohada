@@ -4,11 +4,13 @@ Ce module insère les constantes et le plan de paie **uniquement s'ils sont
 absents** : une valeur modifiée par un administrateur n'est jamais écrasée au
 redémarrage de l'application.
 """
+import json
 import logging
+import pathlib
 
 from sqlalchemy.orm import Session
 
-from app.models.models import Constante, ModePaiement, PlanPaie
+from app.models.models import Constante, ModePaiement, PlanPaie, PosteSalaire, Secteur
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,33 @@ MODES_PAIEMENT_REFERENCE = [
 ]
 
 
+#: Secteurs d'activité et grilles de salaires conventionnelles (mêmes données
+#: que schema.sql), pour les bases qui n'ont pas été créées par ce script.
+CHEMIN_GRILLES = pathlib.Path(__file__).resolve().parent / "data" / "grilles_conventionnelles.json"
+
+
+def seed_grilles_conventionnelles(db: Session) -> bool:
+    """Ajoute les secteurs absents (par nom) et la grille d'un secteur qui n'en a aucune.
+
+    Rien n'est modifié ni dupliqué : un secteur qui a déjà au moins un poste
+    garde sa grille telle quelle.
+    """
+    created = False
+    referentiel = json.loads(CHEMIN_GRILLES.read_text(encoding="utf-8"))
+    for item in referentiel:
+        secteur = db.query(Secteur).filter(Secteur.nom == item["nom"]).first()
+        if secteur is None:
+            secteur = Secteur(nom=item["nom"])
+            db.add(secteur)
+            db.flush()
+            created = True
+        if item["postes"] and db.query(PosteSalaire.id).filter(PosteSalaire.secteur_id == secteur.id).first() is None:
+            for poste in item["postes"]:
+                db.add(PosteSalaire(secteur_id=secteur.id, **poste))
+            created = True
+    return created
+
+
 def seed_database(db: Session) -> bool:
     """Insère les constantes et le plan de paie manquants.
 
@@ -99,8 +128,11 @@ def seed_database(db: Session) -> bool:
             db.add(ModePaiement(**item))
         created = True
 
+    if seed_grilles_conventionnelles(db):
+        created = True
+
     if created:
         db.commit()
-        logger.info("Référentiels de paie initialisés (constantes + plan de paie).")
+        logger.info("Référentiels de paie initialisés (constantes, plan de paie, secteurs et grilles).")
 
     return created

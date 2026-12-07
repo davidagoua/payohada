@@ -1,0 +1,1229 @@
+[
+ {
+  "nom": "SECTEUR INDUSTRIEL",
+  "postes": [
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": 75000,
+    "taux_horaire_fcfa": 346.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": 76728,
+    "taux_horaire_fcfa": 410.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "3",
+    "salaire_mensuel_fcfa": 77266,
+    "taux_horaire_fcfa": 446.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "4",
+    "salaire_mensuel_fcfa": 82104,
+    "taux_horaire_fcfa": 474.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "5",
+    "salaire_mensuel_fcfa": 97942,
+    "taux_horaire_fcfa": 565.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "6",
+    "salaire_mensuel_fcfa": 111003,
+    "taux_horaire_fcfa": 640.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 A",
+    "salaire_mensuel_fcfa": 112166,
+    "taux_horaire_fcfa": 647.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 B",
+    "salaire_mensuel_fcfa": 120472,
+    "taux_horaire_fcfa": 695.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Tourisme",
+    "salaire_mensuel_fcfa": 79889,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Voitures de Tourisme"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL 3-5 T",
+    "salaire_mensuel_fcfa": 73480,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Véhicules Poids lourds de 3 à 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL > 5 T",
+    "salaire_mensuel_fcfa": 83203,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Véhicules Poids lourds de plus de 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Transport en commun",
+    "salaire_mensuel_fcfa": 76710,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Véhicule de transport en commun"
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 346.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 399.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 401.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 413.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 414.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 429.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 436.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 447.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 456.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 509.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1A",
+    "salaire_mensuel_fcfa": 153699,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1B",
+    "salaire_mensuel_fcfa": 176935,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2A",
+    "salaire_mensuel_fcfa": 185838,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2B",
+    "salaire_mensuel_fcfa": 210906,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3A",
+    "salaire_mensuel_fcfa": 219239,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3B",
+    "salaire_mensuel_fcfa": 328791,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "MNP",
+    "salaire_mensuel_fcfa": 105213,
+    "taux_horaire_fcfa": 607.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M1",
+    "salaire_mensuel_fcfa": 119345,
+    "taux_horaire_fcfa": 689.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M2",
+    "salaire_mensuel_fcfa": 127712,
+    "taux_horaire_fcfa": 737.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M3",
+    "salaire_mensuel_fcfa": 152531,
+    "taux_horaire_fcfa": 880.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M4",
+    "salaire_mensuel_fcfa": 165946,
+    "taux_horaire_fcfa": 957.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M5",
+    "salaire_mensuel_fcfa": 179778,
+    "taux_horaire_fcfa": 1037.0,
+    "details_poste": null
+   }
+  ]
+ },
+ {
+  "nom": "INDUSTRIE DU BOIS",
+  "postes": [
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 A",
+    "salaire_mensuel_fcfa": 152984,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 B",
+    "salaire_mensuel_fcfa": 176112,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 A",
+    "salaire_mensuel_fcfa": 184974,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 B",
+    "salaire_mensuel_fcfa": 209925,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": 218219,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": 327262,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "MNP",
+    "salaire_mensuel_fcfa": 104723,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M1",
+    "salaire_mensuel_fcfa": 118790,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M2",
+    "salaire_mensuel_fcfa": 127118,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M3",
+    "salaire_mensuel_fcfa": 151822,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M4",
+    "salaire_mensuel_fcfa": 165174,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M5",
+    "salaire_mensuel_fcfa": 178941,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": 75000,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": 74981,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "3",
+    "salaire_mensuel_fcfa": 76196,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "4",
+    "salaire_mensuel_fcfa": 81721,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "5",
+    "salaire_mensuel_fcfa": 97486,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "6",
+    "salaire_mensuel_fcfa": 110487,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 A",
+    "salaire_mensuel_fcfa": 111644,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 B",
+    "salaire_mensuel_fcfa": 119912,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Tourisme",
+    "salaire_mensuel_fcfa": 69564,
+    "taux_horaire_fcfa": 401.0,
+    "details_poste": "Voitures de Tourisme"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL 3-5 T",
+    "salaire_mensuel_fcfa": 73138,
+    "taux_horaire_fcfa": 422.0,
+    "details_poste": "Véhicules Poids lourds de 3 à 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL > 5 T",
+    "salaire_mensuel_fcfa": 75798,
+    "taux_horaire_fcfa": 437.0,
+    "details_poste": "Véhicules Poids lourds de plus de 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Transport en commun",
+    "salaire_mensuel_fcfa": 76354,
+    "taux_horaire_fcfa": 441.0,
+    "details_poste": "Véhicule de transport en commun"
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 346.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 390.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 391.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 400.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 401.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 422.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 432.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 447.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 459.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 511.0,
+    "details_poste": null
+   }
+  ]
+ },
+ {
+  "nom": "INDUSTRIE TEXTILE",
+  "postes": [
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 A",
+    "salaire_mensuel_fcfa": 147266,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 B",
+    "salaire_mensuel_fcfa": 169529,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 A",
+    "salaire_mensuel_fcfa": 178059,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 B",
+    "salaire_mensuel_fcfa": 202078,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": 210061,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": 315027,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "MNP",
+    "salaire_mensuel_fcfa": 101787,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M1",
+    "salaire_mensuel_fcfa": 115460,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M2",
+    "salaire_mensuel_fcfa": 123554,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M3",
+    "salaire_mensuel_fcfa": 147565,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M4",
+    "salaire_mensuel_fcfa": 160543,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M5",
+    "salaire_mensuel_fcfa": 173924,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": 75000,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": 74280,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "3",
+    "salaire_mensuel_fcfa": 75483,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "4",
+    "salaire_mensuel_fcfa": 80958,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "5",
+    "salaire_mensuel_fcfa": 96576,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "6",
+    "salaire_mensuel_fcfa": 109455,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 A",
+    "salaire_mensuel_fcfa": 110601,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 B",
+    "salaire_mensuel_fcfa": 118791,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Tourisme",
+    "salaire_mensuel_fcfa": 68914,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL 3-5 T",
+    "salaire_mensuel_fcfa": 72454,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL > 5 T",
+    "salaire_mensuel_fcfa": 75090,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Transport en commun",
+    "salaire_mensuel_fcfa": 75640,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 346.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 386.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 387.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 396.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 397.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 418.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 428.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 443.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 455.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 507.0,
+    "details_poste": null
+   }
+  ]
+ },
+ {
+  "nom": "INDUSTRIE DE TRANSFORMATION DE THON",
+  "postes": [
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 A",
+    "salaire_mensuel_fcfa": 150124,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "1 B",
+    "salaire_mensuel_fcfa": 172821,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 A",
+    "salaire_mensuel_fcfa": 181516,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "2 B",
+    "salaire_mensuel_fcfa": 206001,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": 201140,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "INGENIEURS - CADRES ASSIMILES",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": 321144,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "MNP",
+    "salaire_mensuel_fcfa": 102765,
+    "taux_horaire_fcfa": 593.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M1",
+    "salaire_mensuel_fcfa": 116570,
+    "taux_horaire_fcfa": 673.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M2",
+    "salaire_mensuel_fcfa": 124742,
+    "taux_horaire_fcfa": 720.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M3",
+    "salaire_mensuel_fcfa": 148984,
+    "taux_horaire_fcfa": 860.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M4",
+    "salaire_mensuel_fcfa": 162087,
+    "taux_horaire_fcfa": 935.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE",
+    "echelon_categorie": "M5",
+    "salaire_mensuel_fcfa": 175596,
+    "taux_horaire_fcfa": 1013.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": 75000,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": 73579,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "3",
+    "salaire_mensuel_fcfa": 74772,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "4",
+    "salaire_mensuel_fcfa": 80194,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "5",
+    "salaire_mensuel_fcfa": 95664,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "6",
+    "salaire_mensuel_fcfa": 108422,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 A",
+    "salaire_mensuel_fcfa": 109557,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7 B",
+    "salaire_mensuel_fcfa": 117670,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Tourisme",
+    "salaire_mensuel_fcfa": 68264,
+    "taux_horaire_fcfa": 365.0,
+    "details_poste": "Voitures de Tourisme"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL 3-5 T",
+    "salaire_mensuel_fcfa": 71771,
+    "taux_horaire_fcfa": 383.0,
+    "details_poste": "Véhicules Poids lourds de 3 à 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "PL > 5 T",
+    "salaire_mensuel_fcfa": 74382,
+    "taux_horaire_fcfa": 397.0,
+    "details_poste": "Véhicules Poids lourds de plus de 5 T"
+   },
+   {
+    "categorie_professionnelle": "CHAUFFEURS",
+    "echelon_categorie": "Transport en commun",
+    "salaire_mensuel_fcfa": 74927,
+    "taux_horaire_fcfa": 400.0,
+    "details_poste": "Véhicule de transport en commun"
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "1 (SMIG)",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 346.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "2",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 382.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 383.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "3 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 392.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 393.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "4 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 414.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 424.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "5 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 438.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 A",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 450.0,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "OUVRIERS",
+    "echelon_categorie": "6 B",
+    "salaire_mensuel_fcfa": null,
+    "taux_horaire_fcfa": 501.0,
+    "details_poste": null
+   }
+  ]
+ },
+ {
+  "nom": "INDUSTRIE POLYGRAPHIQUE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE POLYGRAPHIQUE - IMPRIMERIE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE POLYGRAPHIQUE - BROCHURE - DORURE - RELIURE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE POLYGRAPHIQUE - PHOTOGRAVURE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE HOTELIERE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE TOURISTIQUE",
+  "postes": []
+ },
+ {
+  "nom": "PRODUCTION AGRICOLE",
+  "postes": []
+ },
+ {
+  "nom": "INDUSTRIE DU SUCRE",
+  "postes": []
+ },
+ {
+  "nom": "AUXILIAIRES DU TRANSPORT",
+  "postes": []
+ },
+ {
+  "nom": "ENTREPRISE DE BATIMENT, DES TRAVAUX PUBLICS ET ACTIVITES CONNEXES",
+  "postes": []
+ },
+ {
+  "nom": "COMMERCE - DISTRIBUTION - NEGOCE ET PROFESSIONS LIBERALES",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - NAVIGATION COTIERE",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - ARMEMENT AU LONG COURS",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - ARMEMENT AU CABOTAGE NATIONAL",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - ARMEMENT AU CABOTAGE INTERNATIONAL",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - KROOMEN",
+  "postes": []
+ },
+ {
+  "nom": "SECTEUR MARITIME - MARINS PECHEURS",
+  "postes": []
+ },
+ {
+  "nom": "BANQUES",
+  "postes": [
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "1re classe",
+    "salaire_mensuel_fcfa": 46364,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "2me classe",
+    "salaire_mensuel_fcfa": 61745,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "3me classe",
+    "salaire_mensuel_fcfa": 67250,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "4me classe",
+    "salaire_mensuel_fcfa": 76662,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "5me classe",
+    "salaire_mensuel_fcfa": 95493,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "6me classe",
+    "salaire_mensuel_fcfa": 106019,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "EMPLOYES",
+    "echelon_categorie": "7me classe",
+    "salaire_mensuel_fcfa": 113146,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "1re classe",
+    "salaire_mensuel_fcfa": 113220,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "2me classe",
+    "salaire_mensuel_fcfa": 113547,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "3me classe",
+    "salaire_mensuel_fcfa": 121172,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "4me classe",
+    "salaire_mensuel_fcfa": 123948,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "5me classe 1",
+    "salaire_mensuel_fcfa": 1249872,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "5me classe 2",
+    "salaire_mensuel_fcfa": 359872,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "6me classe",
+    "salaire_mensuel_fcfa": 154898,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "7me classe",
+    "salaire_mensuel_fcfa": 176227,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   },
+   {
+    "categorie_professionnelle": "AGENTS DE MAITRISE - CADRES ASSIMILES",
+    "echelon_categorie": "8me classe",
+    "salaire_mensuel_fcfa": 199410,
+    "taux_horaire_fcfa": null,
+    "details_poste": null
+   }
+  ]
+ },
+ {
+  "nom": "ASSURANCES",
+  "postes": []
+ },
+ {
+  "nom": "ENTREPRISES PETROLIERES",
+  "postes": []
+ },
+ {
+  "nom": "SECURITE PRIVEE",
+  "postes": []
+ },
+ {
+  "nom": "NETTOYAGE - INSALUBRITE",
+  "postes": []
+ },
+ {
+  "nom": "GENS DE MAISON",
+  "postes": [
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "1re Catégorie",
+    "salaire_mensuel_fcfa": 75000,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Employé de maison sans spécialité, petit boy, petite bonne, aide-cuisinier"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "2me Catégorie",
+    "salaire_mensuel_fcfa": 73600,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Boy ou Bonne n'assurant qu'une partie des travaux de la maison sans lavage de linge"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "3me Catégorie",
+    "salaire_mensuel_fcfa": 73322,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Boy ou Bonne chargé(e) d'exécuter l'ensemble des travaux courants et justifiant de plus de 2 ans de pratique"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "4me Catégorie",
+    "salaire_mensuel_fcfa": 75004,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Boy cuisinier ou bonne cuisinière assurant l'ensemble des travaux d'intérieur y compris la cuisine"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "5me Catégorie",
+    "salaire_mensuel_fcfa": 76965,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Cuisinier ou Cuisinière qualifié(e) sachant faire la pâtisserie"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "6me Catégorie",
+    "salaire_mensuel_fcfa": 79931,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Cuisinier ou Cuisinière qualifié(e) sachant faire la pâtisserie ou la charcuterie"
+   },
+   {
+    "categorie_professionnelle": "GENS DE MAISON",
+    "echelon_categorie": "7me Catégorie",
+    "salaire_mensuel_fcfa": 83250,
+    "taux_horaire_fcfa": null,
+    "details_poste": "Maître d'hôtel"
+   }
+  ]
+ }
+]
