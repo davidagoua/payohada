@@ -13,9 +13,12 @@ import (
 )
 
 // Serveur implémente paie.v1.MoteurPaie. Il est sans état : une seule
-// instance sert toutes les requêtes en parallèle.
+// instance sert toutes les requêtes en parallèle (gRPC traite chaque appel
+// dans sa propre goroutine). Créé par Nouveau.
 type Serveur struct {
 	pb.UnimplementedMoteurPaieServer
+	// jetons borne le nombre de bulletins calculés simultanément.
+	jetons chan struct{}
 }
 
 func erreur(err error) error {
@@ -26,12 +29,15 @@ func erreur(err error) error {
 	return status.Error(codes.InvalidArgument, err.Error())
 }
 
-func (Serveur) CalculerBulletin(_ context.Context, r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinResponse, error) {
-	res, err := calcul.CalculerBulletin(r)
-	if err != nil {
-		return nil, erreur(err)
+func (s Serveur) CalculerBulletin(ctx context.Context, r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinResponse, error) {
+	res := s.calculerUn(ctx, r)
+	if b := res.GetBulletin(); b != nil {
+		return b, nil
 	}
-	return res, nil
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	return nil, status.Error(codes.InvalidArgument, res.GetErreur())
 }
 
 func (Serveur) SimulerBulletin(_ context.Context, r *pb.SimulerBulletinRequest) (*pb.SimulerBulletinResponse, error) {

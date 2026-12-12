@@ -8,6 +8,7 @@
 // Variables d'environnement :
 //
 //	MOTEUR_PAIE_ADDR  adresse d'écoute (défaut « :50051 »)
+//	MOTEUR_PAIE_PARALLELISME  bulletins calculés simultanément (défaut GOMAXPROCS)
 //	LOG_LEVEL         debug | info (défaut) | warn | error
 package main
 
@@ -17,6 +18,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -45,8 +47,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	srv := grpc.NewServer(grpc.ChainUnaryInterceptor(journaliser))
-	pb.RegisterMoteurPaieServer(srv, serveur.Serveur{})
+	parallelisme, _ := strconv.Atoi(os.Getenv("MOTEUR_PAIE_PARALLELISME"))
+	moteur := serveur.Nouveau(parallelisme)
+	srv := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(journaliser),
+		// Un lot de plusieurs milliers de bulletins dépasse les 4 Mo par défaut.
+		grpc.MaxRecvMsgSize(64<<20),
+		grpc.MaxSendMsgSize(64<<20),
+	)
+	pb.RegisterMoteurPaieServer(srv, moteur)
 	sante := health.NewServer()
 	healthpb.RegisterHealthServer(srv, sante)
 	sante.SetServingStatus(pb.MoteurPaie_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
@@ -68,7 +77,7 @@ func main() {
 	}()
 
 	// La ligne « prêt » est attendue par le harnais de tests Python.
-	slog.Info("moteur de paie prêt", "addr", lis.Addr().String())
+	slog.Info("moteur de paie prêt", "addr", lis.Addr().String(), "parallelisme", moteur.Parallelisme())
 	if err := srv.Serve(lis); err != nil {
 		slog.Error("serveur arrêté", "err", err)
 		os.Exit(1)

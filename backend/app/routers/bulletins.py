@@ -19,7 +19,7 @@ from app.services.bulletin_cumuls import compute_bulletin_cumuls
 from app.services.bulletin_saari import (
     AffichageBulletin, generer_pdf_lot_saari, generer_pdf_saari, nom_fichier_bulletin,
 )
-from app.services.payroll import calculate_payslip
+from app.services.payroll import calculate_payslip, calculer_bulletins
 from app.services.simulation_paie import simuler_bulletin
 from app.services.email import send_email
 from app.services.email_templates import email_bulletin_employe, email_bulletin_gestionnaire
@@ -151,24 +151,15 @@ def calculate_dossier_bulletins_lot(
     result_bulletins: List[BulletinPaieOut] = []
     erreurs: List[ErreurCalculLot] = []
 
-    for c in contrats:
-        try:
-            bulletin = calculate_payslip(
-                db=db,
-                contrat_id=c.id,
-                mois=mois,
-                annee=annee,
-                acompte=0.0
-            )
-            bout = BulletinPaieOut.model_validate(bulletin)
-            bout.cumuls = compute_bulletin_cumuls(db, bulletin)
-            result_bulletins.append(bout)
-        except Exception as e:
-            db.rollback()
+    # Un seul appel au moteur : les bulletins du dossier sont calculés en
+    # parallèle (goroutines), puis enregistrés dans l'ordre des contrats.
+    issues = calculer_bulletins(db, [(c.id, mois, annee, 0.0) for c in contrats])
+    for c, issue in zip(contrats, issues):
+        if isinstance(issue, Exception):
             salarie = db.query(Salarie).filter(Salarie.id == c.salarie_id).first()
-            logger.exception(
-                "Échec du calcul de paie pour le contrat %s (dossier %s, %s/%s)",
-                c.id, dossier_id, mois, annee,
+            logger.warning(
+                "Échec du calcul de paie pour le contrat %s (dossier %s, %s/%s) : %s",
+                c.id, dossier_id, mois, annee, issue,
             )
             erreurs.append(
                 ErreurCalculLot(
@@ -178,9 +169,13 @@ def calculate_dossier_bulletins_lot(
                     nom_complet=(
                         f"{salarie.prenom} {salarie.nom}" if salarie else None
                     ),
-                    message=str(e) or e.__class__.__name__,
+                    message=str(issue) or issue.__class__.__name__,
                 )
             )
+            continue
+        bout = BulletinPaieOut.model_validate(issue)
+        bout.cumuls = compute_bulletin_cumuls(db, issue)
+        result_bulletins.append(bout)
 
     # Mettre à jour la période à "calcule" uniquement si au moins un bulletin
     # a été produit et qu'aucune erreur n'est survenue.

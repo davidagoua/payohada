@@ -39,6 +39,11 @@ class MoteurPaieStub(object):
                 request_serializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinRequest.SerializeToString,
                 response_deserializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinResponse.FromString,
                 _registered_method=True)
+        self.CalculerBulletins = channel.unary_unary(
+                '/paie.v1.MoteurPaie/CalculerBulletins',
+                request_serializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinsRequest.SerializeToString,
+                response_deserializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinsResponse.FromString,
+                _registered_method=True)
         self.SimulerBulletin = channel.unary_unary(
                 '/paie.v1.MoteurPaie/SimulerBulletin',
                 request_serializer=paie_dot_v1_dot_moteur__pb2.SimulerBulletinRequest.SerializeToString,
@@ -101,6 +106,15 @@ class MoteurPaieServicer(object):
 
     def CalculerBulletin(self, request, context):
         """Bulletin mensuel complet d'un contrat (brut, cotisations, ITS, net).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CalculerBulletins(self, request, context):
+        """Lot de bulletins (paie d'un dossier) : chaque bulletin est calculé dans
+        une goroutine, en parallèle. L'ordre des résultats suit celui des
+        requêtes ; l'échec d'un bulletin n'empêche pas le calcul des autres.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -187,6 +201,11 @@ def add_MoteurPaieServicer_to_server(servicer, server):
                     request_deserializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinRequest.FromString,
                     response_serializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinResponse.SerializeToString,
             ),
+            'CalculerBulletins': grpc.unary_unary_rpc_method_handler(
+                    servicer.CalculerBulletins,
+                    request_deserializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinsRequest.FromString,
+                    response_serializer=paie_dot_v1_dot_moteur__pb2.CalculerBulletinsResponse.SerializeToString,
+            ),
             'SimulerBulletin': grpc.unary_unary_rpc_method_handler(
                     servicer.SimulerBulletin,
                     request_deserializer=paie_dot_v1_dot_moteur__pb2.SimulerBulletinRequest.FromString,
@@ -270,6 +289,33 @@ class MoteurPaie(object):
             '/paie.v1.MoteurPaie/CalculerBulletin',
             paie_dot_v1_dot_moteur__pb2.CalculerBulletinRequest.SerializeToString,
             paie_dot_v1_dot_moteur__pb2.CalculerBulletinResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CalculerBulletins(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/paie.v1.MoteurPaie/CalculerBulletins',
+            paie_dot_v1_dot_moteur__pb2.CalculerBulletinsRequest.SerializeToString,
+            paie_dot_v1_dot_moteur__pb2.CalculerBulletinsResponse.FromString,
             options,
             channel_credentials,
             insecure,

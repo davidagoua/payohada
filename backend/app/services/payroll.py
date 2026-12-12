@@ -26,6 +26,7 @@ from app.models.models import (
     DepartSalarie, Etablissement, HeureSupplementaire, LigneBulletinPaie, Option,
     PretSalarie, Prime, Salarie, SalarieAbsence, SoldeToutCompte, VariableBulletin,
 )
+from app.config import settings
 from app.moteur import appeler, pb
 from app.services.avantages_nature import parametres_avantages, requete_vehicule
 
@@ -421,8 +422,8 @@ def _save_bulletin(db: Session, bulletin: BulletinPaie, resultat) -> None:
     db.refresh(bulletin)
 
 
-def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: float = 0.0) -> BulletinPaie:
-    """Calcule (ou recalcule) le bulletin d'un contrat pour un mois donné."""
+def _preparer(db: Session, contrat_id: int, mois: int, annee: int, acompte: float):
+    """Contrôles et requête moteur d'un bulletin (aucune écriture)."""
     contrat = db.query(Contrat).filter(Contrat.id == contrat_id).first()
     if not contrat:
         raise ValueError("Contrat introuvable.")
@@ -435,11 +436,68 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
             f"Le bulletin {mois}/{annee} est validé et ne peut pas être recalculé. "
             "Invalidez-le d'abord si une correction est nécessaire."
         )
+    return contrat, construire_requete_bulletin(db, contrat, mois, annee, acompte)
 
-    # Le moteur est appelé avant toute écriture : s'il est indisponible, la
-    # base reste intacte.
-    resultat = appeler("CalculerBulletin", construire_requete_bulletin(db, contrat, mois, annee, acompte))
 
-    bulletin = _get_or_create_bulletin(db, contrat_id, contrat.dossier_id, mois, annee)
+def _enregistrer(db: Session, contrat: Contrat, mois: int, annee: int, resultat) -> BulletinPaie:
+    bulletin = _get_or_create_bulletin(db, contrat.id, contrat.dossier_id, mois, annee)
     _save_bulletin(db, bulletin, resultat)
     return bulletin
+
+
+def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: float = 0.0) -> BulletinPaie:
+    """Calcule (ou recalcule) le bulletin d'un contrat pour un mois donné."""
+    contrat, requete = _preparer(db, contrat_id, mois, annee, acompte)
+    # Le moteur est appelé avant toute écriture : s'il est indisponible, la
+    # base reste intacte.
+    resultat = appeler("CalculerBulletin", requete)
+    return _enregistrer(db, contrat, mois, annee, resultat)
+
+
+#: Délai accordé au moteur par bulletin d'un lot, en plus du délai de base.
+DELAI_PAR_BULLETIN_LOT = 0.05
+
+
+def calculer_bulletins(
+    db: Session, demandes: list[tuple[int, int, int, float]],
+) -> list[BulletinPaie | Exception]:
+    """Calcule un lot de bulletins `(contrat_id, mois, annee, acompte)`.
+
+    Les requêtes sont préparées ici, puis envoyées en **un seul appel** au
+    moteur, qui calcule chaque bulletin dans une goroutine. Les résultats sont
+    ensuite enregistrés un par un. Le retour suit l'ordre des demandes : le
+    bulletin enregistré, ou l'exception qui l'a empêché (saisie refusée,
+    bulletin validé…), sans interrompre les autres.
+
+    Lève `MoteurIndisponible` si le moteur ne répond pas : rien n'est alors
+    écrit en base.
+    """
+    issues: list[BulletinPaie | Exception | None] = [None] * len(demandes)
+    a_calculer: list[tuple[int, Contrat, int, int]] = []
+    requetes = []
+    for i, (contrat_id, mois, annee, acompte) in enumerate(demandes):
+        try:
+            contrat, requete = _preparer(db, contrat_id, mois, annee, acompte)
+        except ValueError as exc:
+            issues[i] = exc
+            continue
+        a_calculer.append((i, contrat, mois, annee))
+        requetes.append(requete)
+
+    if requetes:
+        reponse = appeler(
+            "CalculerBulletins",
+            pb.CalculerBulletinsRequest(bulletins=requetes),
+            timeout=settings.MOTEUR_PAIE_TIMEOUT + DELAI_PAR_BULLETIN_LOT * len(requetes),
+        )
+        for (i, contrat, mois, annee), res in zip(a_calculer, reponse.resultats):
+            if res.WhichOneof("resultat") == "erreur":
+                issues[i] = ValueError(res.erreur)
+                continue
+            try:
+                issues[i] = _enregistrer(db, contrat, mois, annee, res.bulletin)
+            except Exception as exc:  # noqa: BLE001 - renvoyé à l'appelant
+                db.rollback()
+                logger.exception("Échec de l'enregistrement du bulletin du contrat %s (%s/%s)", contrat.id, mois, annee)
+                issues[i] = exc
+    return issues

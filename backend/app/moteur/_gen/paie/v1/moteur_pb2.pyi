@@ -215,6 +215,26 @@ class CalculerBulletinResponse(_message.Message):
     net_imposable: float
     def __init__(self, lignes: _Optional[_Iterable[_Union[Ligne, _Mapping]]] = ..., salaire_brut: _Optional[float] = ..., cotisations_salariales: _Optional[float] = ..., cotisations_patronales: _Optional[float] = ..., net_a_payer: _Optional[float] = ..., net_imposable: _Optional[float] = ...) -> None: ...
 
+class CalculerBulletinsRequest(_message.Message):
+    __slots__ = ("bulletins",)
+    BULLETINS_FIELD_NUMBER: _ClassVar[int]
+    bulletins: _containers.RepeatedCompositeFieldContainer[CalculerBulletinRequest]
+    def __init__(self, bulletins: _Optional[_Iterable[_Union[CalculerBulletinRequest, _Mapping]]] = ...) -> None: ...
+
+class ResultatBulletinLot(_message.Message):
+    __slots__ = ("bulletin", "erreur")
+    BULLETIN_FIELD_NUMBER: _ClassVar[int]
+    ERREUR_FIELD_NUMBER: _ClassVar[int]
+    bulletin: CalculerBulletinResponse
+    erreur: str
+    def __init__(self, bulletin: _Optional[_Union[CalculerBulletinResponse, _Mapping]] = ..., erreur: _Optional[str] = ...) -> None: ...
+
+class CalculerBulletinsResponse(_message.Message):
+    __slots__ = ("resultats",)
+    RESULTATS_FIELD_NUMBER: _ClassVar[int]
+    resultats: _containers.RepeatedCompositeFieldContainer[ResultatBulletinLot]
+    def __init__(self, resultats: _Optional[_Iterable[_Union[ResultatBulletinLot, _Mapping]]] = ...) -> None: ...
+
 class SimulationAbsence(_message.Message):
     __slots__ = ("code", "nbr_heures", "nbr_jours")
     CODE_FIELD_NUMBER: _ClassVar[int]

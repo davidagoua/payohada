@@ -52,14 +52,15 @@ def _obtenir_stub():
                         ("grpc.enable_retries", 1),
                         ("grpc.service_config", _SERVICE_CONFIG),
                         ("grpc.keepalive_time_ms", 30_000),
-                        ("grpc.max_receive_message_length", 16 * 1024 * 1024),
+                        ("grpc.max_receive_message_length", 64 * 1024 * 1024),
+                        ("grpc.max_send_message_length", 64 * 1024 * 1024),
                     ],
                 )
                 _stub = pb_grpc.MoteurPaieStub(_canal)
     return _stub
 
 
-def appeler(methode: str, requete):
+def appeler(methode: str, requete, timeout: Optional[float] = None):
     """Appelle `methode` du moteur.
 
     Une saisie refusée par le moteur (`INVALID_ARGUMENT`) devient une
@@ -67,7 +68,7 @@ def appeler(methode: str, requete):
     déjà en 400. Toute autre erreur devient `MoteurIndisponible` (503).
     """
     try:
-        return getattr(_obtenir_stub(), methode)(requete, timeout=settings.MOTEUR_PAIE_TIMEOUT)
+        return getattr(_obtenir_stub(), methode)(requete, timeout=timeout or settings.MOTEUR_PAIE_TIMEOUT)
     except grpc.RpcError as exc:
         code = exc.code() if hasattr(exc, "code") else None
         details = exc.details() if hasattr(exc, "details") else str(exc)

@@ -27,7 +27,7 @@ from app.schemas.salarie_hr import (
 )
 from app.services.security import get_current_user
 from app.routers.salaries import check_salarie_ownership
-from app.services.payroll import calculate_payslip
+from app.services.payroll import calculer_bulletins
 
 logger = logging.getLogger(__name__)
 
@@ -373,6 +373,9 @@ def auto_recalculate_payslips(db: Session, salarie_id: int, start_date: date, en
         else:
             current = date(current.year, current.month + 1, 1)
             
+    from app.models.models import LigneBulletinPaie
+
+    demandes = []
     for c_id in contract_ids:
         for m, y in months:
             bulletin = db.query(BulletinPaie).filter(
@@ -381,18 +384,22 @@ def auto_recalculate_payslips(db: Session, salarie_id: int, start_date: date, en
                 BulletinPaie.annee == y
             ).first()
             if bulletin and bulletin.statut != "valide":
-                try:
-                    # Préserver l'acompte
-                    from app.models.models import LigneBulletinPaie
-                    acompte_line = db.query(LigneBulletinPaie).filter(
-                        LigneBulletinPaie.bulletin_id == bulletin.id,
-                        LigneBulletinPaie.code == "ACOMPTE"
-                    ).first()
-                    acompte_val = acompte_line.montant_cs if acompte_line else 0.0
-                    
-                    calculate_payslip(db, contrat_id=c_id, mois=m, annee=y, acompte=acompte_val)
-                except Exception as e:
-                    logger.error(f"Erreur lors du recalcul automatique du bulletin pour le contrat {c_id}, période {m}/{y}: {e}")
+                # Préserver l'acompte
+                acompte_line = db.query(LigneBulletinPaie).filter(
+                    LigneBulletinPaie.bulletin_id == bulletin.id,
+                    LigneBulletinPaie.code == "ACOMPTE"
+                ).first()
+                demandes.append((c_id, m, y, acompte_line.montant_cs if acompte_line else 0.0))
+    if not demandes:
+        return
+    try:
+        issues = calculer_bulletins(db, demandes)
+    except Exception as e:
+        logger.error(f"Recalcul automatique des bulletins du salarié {salarie_id} impossible : {e}")
+        return
+    for (c_id, m, y, _), issue in zip(demandes, issues):
+        if isinstance(issue, Exception):
+            logger.error(f"Erreur lors du recalcul automatique du bulletin pour le contrat {c_id}, période {m}/{y}: {issue}")
 
 
 @router.post("/{salarie_id}/absences-hr", response_model=SalarieAbsenceOut)

@@ -37,11 +37,23 @@ appelle le moteur, puis persiste. Conséquences :
 | RPC | Usage |
 |---|---|
 | `CalculerBulletin` | Bulletin mensuel : brut, absences, HS, avantages en nature, CNPS, ITS, net, résolution net → brut |
+| `CalculerBulletins` | Lot de bulletins (paie d'un dossier, recalcul après une absence), calculés en parallèle |
 | `SimulerBulletin` | Simulateur (aucun contrat en base) |
 | `CalculerIts`, `ResoudreBrutEtSursalaire`, `MajorationHeureSup` | Briques réutilisées par d'autres écrans |
 | `CalculerAvantageVehicule`, `CalculerAvantagesNature` | Barème DGI du 08/07/2024 |
 | `CalculerIndemniteRupture`, `CalculerIndemniteDeces`, `CalculerIndemniteFinCdd` | Décret 2017-210, art. 15.8 |
 | `CalculerCongesPayes`, `CalculerGratification` | Congés payés, gratification annuelle |
+
+**Parallélisme.** gRPC sert chaque appel dans sa propre goroutine. Pour un
+lot, `CalculerBulletins` répartit les bulletins sur un pool de goroutines et
+range chaque résultat à l'index de sa requête (ordre conservé). Un sémaphore
+partagé par toutes les requêtes borne le nombre de bulletins calculés en même
+temps à `MOTEUR_PAIE_PARALLELISME` (défaut : nombre de cœurs), y compris les
+appels unitaires. Une erreur de saisie ou une panique n'échoue que son
+bulletin ; une annulation (délai dépassé côté API) arrête le lot. Côté API,
+`payroll.calculer_bulletins` prépare toutes les requêtes, fait **un seul**
+appel, puis enregistre les bulletins un par un. Sur 1 000 bulletins, le lot
+passe de 6,9 ms (un cœur) à 3,2 ms (8 cœurs).
 
 Les modules Python historiques (`app/services/payroll.py`,
 `simulation_paie.py`, `avantages_nature.py`, `indemnites_rupture.py`,

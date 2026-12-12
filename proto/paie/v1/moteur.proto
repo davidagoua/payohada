@@ -21,6 +21,10 @@ option go_package = "payohada/moteur-paie/gen/paie/v1;paiev1";
 service MoteurPaie {
   // Bulletin mensuel complet d'un contrat (brut, cotisations, ITS, net).
   rpc CalculerBulletin(CalculerBulletinRequest) returns (CalculerBulletinResponse);
+  // Lot de bulletins (paie d'un dossier) : chaque bulletin est calculé dans
+  // une goroutine, en parallèle. L'ordre des résultats suit celui des
+  // requêtes ; l'échec d'un bulletin n'empêche pas le calcul des autres.
+  rpc CalculerBulletins(CalculerBulletinsRequest) returns (CalculerBulletinsResponse);
   // Simulation libre d'un bulletin (aucun contrat en base).
   rpc SimulerBulletin(SimulerBulletinRequest) returns (SimulerBulletinResponse);
   // ITS d'un mois : IBS, parts fiscales et RICF imputable.
@@ -176,6 +180,23 @@ message CalculerBulletinResponse {
   double net_a_payer = 5;
   // Base de l'ITS (brut imposable depuis la réforme de 2024).
   double net_imposable = 6;
+}
+
+message CalculerBulletinsRequest {
+  repeated CalculerBulletinRequest bulletins = 1;
+}
+
+message ResultatBulletinLot {
+  oneof resultat {
+    CalculerBulletinResponse bulletin = 1;
+    // Saisie refusée pour ce bulletin (équivalent d'un INVALID_ARGUMENT).
+    string erreur = 2;
+  }
+}
+
+message CalculerBulletinsResponse {
+  // Un résultat par requête, dans le même ordre.
+  repeated ResultatBulletinLot resultats = 1;
 }
 
 // ─────────────────────────────────────────────

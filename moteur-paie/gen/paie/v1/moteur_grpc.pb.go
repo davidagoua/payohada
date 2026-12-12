@@ -35,6 +35,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	MoteurPaie_CalculerBulletin_FullMethodName         = "/paie.v1.MoteurPaie/CalculerBulletin"
+	MoteurPaie_CalculerBulletins_FullMethodName        = "/paie.v1.MoteurPaie/CalculerBulletins"
 	MoteurPaie_SimulerBulletin_FullMethodName          = "/paie.v1.MoteurPaie/SimulerBulletin"
 	MoteurPaie_CalculerIts_FullMethodName              = "/paie.v1.MoteurPaie/CalculerIts"
 	MoteurPaie_ResoudreBrutEtSursalaire_FullMethodName = "/paie.v1.MoteurPaie/ResoudreBrutEtSursalaire"
@@ -54,6 +55,10 @@ const (
 type MoteurPaieClient interface {
 	// Bulletin mensuel complet d'un contrat (brut, cotisations, ITS, net).
 	CalculerBulletin(ctx context.Context, in *CalculerBulletinRequest, opts ...grpc.CallOption) (*CalculerBulletinResponse, error)
+	// Lot de bulletins (paie d'un dossier) : chaque bulletin est calculé dans
+	// une goroutine, en parallèle. L'ordre des résultats suit celui des
+	// requêtes ; l'échec d'un bulletin n'empêche pas le calcul des autres.
+	CalculerBulletins(ctx context.Context, in *CalculerBulletinsRequest, opts ...grpc.CallOption) (*CalculerBulletinsResponse, error)
 	// Simulation libre d'un bulletin (aucun contrat en base).
 	SimulerBulletin(ctx context.Context, in *SimulerBulletinRequest, opts ...grpc.CallOption) (*SimulerBulletinResponse, error)
 	// ITS d'un mois : IBS, parts fiscales et RICF imputable.
@@ -86,6 +91,16 @@ func (c *moteurPaieClient) CalculerBulletin(ctx context.Context, in *CalculerBul
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CalculerBulletinResponse)
 	err := c.cc.Invoke(ctx, MoteurPaie_CalculerBulletin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *moteurPaieClient) CalculerBulletins(ctx context.Context, in *CalculerBulletinsRequest, opts ...grpc.CallOption) (*CalculerBulletinsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CalculerBulletinsResponse)
+	err := c.cc.Invoke(ctx, MoteurPaie_CalculerBulletins_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -208,6 +223,10 @@ func (c *moteurPaieClient) CalculerGratification(ctx context.Context, in *Gratif
 type MoteurPaieServer interface {
 	// Bulletin mensuel complet d'un contrat (brut, cotisations, ITS, net).
 	CalculerBulletin(context.Context, *CalculerBulletinRequest) (*CalculerBulletinResponse, error)
+	// Lot de bulletins (paie d'un dossier) : chaque bulletin est calculé dans
+	// une goroutine, en parallèle. L'ordre des résultats suit celui des
+	// requêtes ; l'échec d'un bulletin n'empêche pas le calcul des autres.
+	CalculerBulletins(context.Context, *CalculerBulletinsRequest) (*CalculerBulletinsResponse, error)
 	// Simulation libre d'un bulletin (aucun contrat en base).
 	SimulerBulletin(context.Context, *SimulerBulletinRequest) (*SimulerBulletinResponse, error)
 	// ITS d'un mois : IBS, parts fiscales et RICF imputable.
@@ -238,6 +257,9 @@ type UnimplementedMoteurPaieServer struct{}
 
 func (UnimplementedMoteurPaieServer) CalculerBulletin(context.Context, *CalculerBulletinRequest) (*CalculerBulletinResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CalculerBulletin not implemented")
+}
+func (UnimplementedMoteurPaieServer) CalculerBulletins(context.Context, *CalculerBulletinsRequest) (*CalculerBulletinsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CalculerBulletins not implemented")
 }
 func (UnimplementedMoteurPaieServer) SimulerBulletin(context.Context, *SimulerBulletinRequest) (*SimulerBulletinResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SimulerBulletin not implemented")
@@ -307,6 +329,24 @@ func _MoteurPaie_CalculerBulletin_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MoteurPaieServer).CalculerBulletin(ctx, req.(*CalculerBulletinRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MoteurPaie_CalculerBulletins_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CalculerBulletinsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MoteurPaieServer).CalculerBulletins(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MoteurPaie_CalculerBulletins_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MoteurPaieServer).CalculerBulletins(ctx, req.(*CalculerBulletinsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -519,6 +559,10 @@ var MoteurPaie_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CalculerBulletin",
 			Handler:    _MoteurPaie_CalculerBulletin_Handler,
+		},
+		{
+			MethodName: "CalculerBulletins",
+			Handler:    _MoteurPaie_CalculerBulletins_Handler,
 		},
 		{
 			MethodName: "SimulerBulletin",
