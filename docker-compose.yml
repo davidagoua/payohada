@@ -32,6 +32,8 @@ x-backend-env: &backend-env
   S3_BUCKET: ${S3_BUCKET:-payohada-documents}
   S3_REGION: ${S3_REGION:-us-east-1}
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
+  # Routes /api/v1/internal/* de la Console (vide : désactivées).
+  INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-}
   REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
   FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}

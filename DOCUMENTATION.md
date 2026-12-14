@@ -110,6 +110,7 @@ bun run dev              # Lance le serveur sur http://localhost:3000
 - `DATABASE_URL` : URL libpq de la **base du cabinet** dans le PostgreSQL mutualisé (`postgresql://...`) ou SQLite en développement (`sqlite:///./paie.db`). Chaque cabinet a sa propre base.
 - `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` : connexions SQLAlchemy par processus (2 + 3 par défaut en conteneur) ; à réduire ou compléter par un pooler (PgBouncer) avec un PostgreSQL mutualisé.
 - `JWT_SECRET` : clé HS256 de signature des jetons d'accès (l'ancien nom `SUPABASE_JWT_SECRET` est encore lu).
+- `INTERNAL_SERVICE_KEY` : clé partagée avec la Console pour les routes `/api/v1/internal/*` (vide : désactivées).
 - `MIGRATIONS_AU_DEMARRAGE` : `non` quand les migrations sont lancées à part (`./migrer.sh` avec `DATABASE_URL_MIGRATION`), voir « Migrations ».
 - `REDIS_URL` : Redis mutualisé des sessions, révocations et limiteurs de débit (vide : stockage en mémoire, développement uniquement).
 - `REDIS_PREFIXE` : préfixe des clés Redis pour isoler le cabinet ; vide = dérivé du nom de la base (`payohada:<base>:`).
@@ -397,6 +398,42 @@ l'interface le ramène sur son tableau de bord (`/admin`).
 | `GET` | `/api/v1/platform/cabinets/{id}` | Détail d'un cabinet. |
 | `POST` | `/api/v1/platform/cabinets/{id}/administrateurs` | Ajoute un co-administrateur au cabinet. |
 | `PUT` | `/api/v1/platform/cabinets/{id}/statut` | Suspend (`suspendu: true`) ou réactive (`false`) le cabinet. |
+
+### Routes internes de la Console (`/api/v1/internal`)
+
+Appelées par la Console seule, jamais par le navigateur. Authentification par
+l'en-tête `X-Service-Key` (comparé en temps constant à `INTERNAL_SERVICE_KEY`,
+unique par cabinet) ; sans clé configurée, les routes répondent 404. Absentes
+de la documentation OpenAPI.
+
+| Méthode | Endpoint | Rôle |
+|---|---|---|
+| `POST` | `/api/v1/internal/proprietaire` | Crée le propriétaire (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet`, `sous_domaine` facultatif). Aucun e-mail envoyé ; mot de passe à changer à la 1re connexion. **201** créé, **409** ce propriétaire existe déjà (reprise : succès), **400** adresse prise par un autre compte ou autre propriétaire déjà présent. |
+| `POST` | `/api/v1/internal/administrateurs` | Ajoute un co-administrateur (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `proprietaire_email` si la base compte plusieurs cabinets). 201 / 409 (déjà administrateur de ce cabinet) / 400. |
+| `GET` | `/api/v1/internal/usage?mois=&annee=` | Compteurs agrégés pour la facturation : utilisateurs actifs (par rôle, hors `is_admin`), sociétés, établissements, salariés actifs, bulletins du mois (dont validés), dernière activité. Aucun nom ni montant. |
+| `GET` | `/api/v1/internal/journal` | Journal d'audit, du plus récent au plus ancien ; filtres `action`, `objet_type`, `objet_id`, `dossier_id`, pagination `avant_id` + `limite` (≤ 500). |
+
+`GET /api/v1/health` est un alias de `GET /api/v1/sante` (contrôle de santé de
+la Console).
+
+### Journal d'audit
+
+Table `journal_audit` : qui (compte ou `console`), quoi (`action`, objet),
+quand, adresse IP (premier maillon de `X-Forwarded-For`), valeurs avant/après.
+L'entrée est écrite dans la transaction de l'opération : une opération annulée
+ou refusée ne laisse pas de trace, une opération validée en laisse toujours une.
+
+| Action | Déclencheur | Avant / après |
+|---|---|---|
+| `constante.creer` / `.modifier` / `.supprimer` | `/api/v1/constantes` | valeurs complètes ; seulement les champs changés pour une modification |
+| `plan_paie.creer` / `.modifier` / `.supprimer` | `/api/v1/plan-paie` | idem |
+| `bulletin.valider` / `bulletin.invalider` | `/api/v1/bulletins/{id}/valider`, `/invalider` | statut, salarié, contrat, période |
+| `cabinet.suspendre` / `cabinet.reactiver` | `/api/v1/platform/cabinets/{id}/statut` | `suspendu` |
+| `compte.proprietaire.creer` / `compte.administrateur.creer` | routes internes | adresse, cabinet (jamais le mot de passe) |
+
+Les entrées ne sont jamais modifiées par l'application. Sur le PostgreSQL
+mutualisé, la Console peut le garantir en retirant `UPDATE` et `DELETE` sur
+`journal_audit` au rôle de l'application.
 
 **Modèle.** Un cabinet n'est pas une table séparée : il est représenté par son
 propriétaire (`utilisateurs.role = cabinet`, `cabinet_owner_id IS NULL`) ; les

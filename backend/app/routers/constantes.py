@@ -5,6 +5,7 @@ from typing import List, Optional
 from app.database import get_db
 from app.models.models import Constante, Utilisateur
 from app.schemas.constantes import ConstanteCreate, ConstanteUpdate, ConstanteOut
+from app.services.audit import instantane, journaliser
 from app.services.security import get_current_user
 
 router = APIRouter(prefix="/constantes", tags=["Constantes de Paie"])
@@ -65,6 +66,9 @@ def create_constante(
 
     constante = Constante(**constante_in.model_dump())
     db.add(constante)
+    db.flush()
+    journaliser(db, "constante.creer", objet_type="constante", objet_id=constante.id, acteur=current_user,
+                apres=instantane(constante))
     db.commit()
     db.refresh(constante)
     return constante
@@ -105,8 +109,11 @@ def update_constante(
                 detail="Une constante avec ce code existe déjà pour ce pays."
             )
 
+    avant = instantane(constante)
     for field, value in constante_in.model_dump(exclude_unset=True).items():
         setattr(constante, field, value)
+    journaliser(db, "constante.modifier", objet_type="constante", objet_id=constante.id, acteur=current_user,
+                avant=avant, apres=instantane(constante))
 
     db.commit()
     db.refresh(constante)
@@ -132,6 +139,8 @@ def delete_constante(
             detail="Constante introuvable."
         )
 
+    journaliser(db, "constante.supprimer", objet_type="constante", objet_id=constante.id, acteur=current_user,
+                avant=instantane(constante))
     db.delete(constante)
     db.commit()
     return None

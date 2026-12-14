@@ -34,7 +34,14 @@ pool de connexions (`DB_POOL_SIZE` + `DB_MAX_OVERFLOW`, 2 + 3 par défaut en
 conteneur). Pour un grand nombre de cabinets, prévoir un pooler (PgBouncer)
 ou réduire encore ces valeurs afin de ne pas saturer `max_connections`.
 
-**Santé.** `GET /api/v1/sante` (public, sans données) : 503 si la base ne
+**Console.** Les routes `/api/v1/internal/*` (création du propriétaire et des
+co-administrateurs, usage agrégé, journal d'audit) sont réservées à la
+Console : clé `X-Service-Key` = `INTERNAL_SERVICE_KEY`, propre à chaque
+cabinet. Les opérations sensibles (constantes, plan de paie, validation des
+bulletins, suspension, comptes créés par la Console) sont tracées dans
+`journal_audit`, dans la transaction de l'opération.
+
+**Santé.** `GET /api/v1/sante` (alias `/api/v1/health`, public, sans données) : 503 si la base ne
 répond pas, sinon 200 avec `ok` ou `degrade` et l'état de Redis, du moteur et
 du stockage des fichiers. Sert de healthcheck au service `backend` ; Caddy
 attend qu'il soit sain.

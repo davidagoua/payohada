@@ -5,6 +5,7 @@ from typing import List, Optional
 from app.database import get_db
 from app.models.models import PlanPaie, Utilisateur
 from app.schemas.plan_paie import PlanPaieCreate, PlanPaieUpdate, PlanPaieOut
+from app.services.audit import instantane, journaliser
 from app.services.security import get_current_user
 
 router = APIRouter(prefix="/plan-paie", tags=["Plan Comptable de Paie"])
@@ -68,6 +69,9 @@ def create_plan_paie(
 
     plan = PlanPaie(**plan_in.model_dump())
     db.add(plan)
+    db.flush()
+    journaliser(db, "plan_paie.creer", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+                apres=instantane(plan))
     db.commit()
     db.refresh(plan)
     return plan
@@ -108,8 +112,11 @@ def update_plan_paie(
                 detail="Un poste de paie avec ce code existe déjà pour ce pays."
             )
 
+    avant = instantane(plan)
     for field, value in plan_in.model_dump(exclude_unset=True).items():
         setattr(plan, field, value)
+    journaliser(db, "plan_paie.modifier", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+                avant=avant, apres=instantane(plan))
 
     db.commit()
     db.refresh(plan)
@@ -135,6 +142,8 @@ def delete_plan_paie(
             detail="Poste de paie introuvable."
         )
 
+    journaliser(db, "plan_paie.supprimer", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+                avant=instantane(plan))
     db.delete(plan)
     db.commit()
     return None

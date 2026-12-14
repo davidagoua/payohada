@@ -37,6 +37,7 @@ from app.schemas.platform import (
     TableauDeBordPlateforme,
     UsageCabinet,
 )
+from app.services.audit import journaliser
 from app.services.email import send_email
 from app.services.espaces import (
     erreur_sous_domaine, generer_sous_domaine, normaliser_sous_domaine, sous_domaine_libre, url_espace,
@@ -166,7 +167,16 @@ def _creer_admin(
     cabinet_ville: str | None,
     type_cabinet: str = TYPE_CABINET,
     sous_domaine: str | None = None,
+    mot_de_passe_provisoire: bool = False,
+    envoyer_email: bool = True,
 ) -> tuple[Utilisateur, str | None, bool, str | None]:
+    """Crée un compte administrateur de cabinet (propriétaire ou membre).
+
+    `mot_de_passe_provisoire` : le mot de passe fourni a été choisi par un
+    tiers (la Console) et doit être changé à la première connexion.
+    `envoyer_email=False` : pas d'e-mail d'accès (la Console remet elle-même
+    le mot de passe initial).
+    """
     email = donnees.email.strip().lower()
     if _email_deja_pris(db, email):
         raise HTTPException(
@@ -179,7 +189,7 @@ def _creer_admin(
     if donnees.password:
         validate_password_strength(donnees.password, minimum=8)
         pwd = donnees.password
-        must_change = False
+        must_change = mot_de_passe_provisoire
     else:
         pwd = generate_password()
         mot_de_passe_initial = pwd
@@ -209,6 +219,8 @@ def _creer_admin(
     db.flush()
 
     entreprise = type_cabinet == TYPE_CABINET_ENTREPRISE
+    if not envoyer_email:
+        return compte, mot_de_passe_initial, False, None
 
     sujet, contenu = email_acces_cree(
         compte.prenom,
@@ -393,6 +405,12 @@ def changer_statut_cabinet(
     """
     require_admin(current_user)
     proprietaire = _proprietaire_ou_404(db, cabinet_id)
+    if bool(proprietaire.cabinet_suspendu) != payload.suspendu:
+        journaliser(
+            db, "cabinet.suspendre" if payload.suspendu else "cabinet.reactiver",
+            objet_type="cabinet", objet_id=proprietaire.id, acteur=current_user,
+            avant={"suspendu": bool(proprietaire.cabinet_suspendu)}, apres={"suspendu": payload.suspendu},
+        )
     proprietaire.cabinet_suspendu = payload.suspendu
     # Aligne aussi les membres rattachés : la vérification d'accès peut ainsi
     # s'appuyer sur le drapeau du membre, y compris pour les comptes historiques.

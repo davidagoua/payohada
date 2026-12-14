@@ -18,6 +18,8 @@ from app.routers import (
     modes_paiement, declarations_cnps, declarations_annuelles, sante, taches,
 )
 from app.initialisation import initialiser
+from app.routers import internal
+from app.services.audit import MiddlewareAudit
 
 logger = logging.getLogger("app")
 
@@ -64,6 +66,9 @@ app = FastAPI(
 # CORS : origines explicites uniquement. `allow_origins=["*"]` combiné à
 # `allow_credentials=True` est interdit par la spécification CORS et ouvre
 # l'API à n'importe quel site.
+# Adresse du client pour le journal d'audit.
+app.add_middleware(MiddlewareAudit)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -147,6 +152,7 @@ api_router.include_router(declarations_cnps.router)
 api_router.include_router(declarations_annuelles.router)
 api_router.include_router(sante.router)
 api_router.include_router(taches.router)
+api_router.include_router(internal.router)
 
 app.include_router(api_router)
 

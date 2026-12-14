@@ -10,6 +10,7 @@ from app.schemas.bulletin import (
     BulletinPaieOut, BulletinPaieCreate, SimulationInput, SimulationOut,
 )
 from app.schemas.tache import TacheOut
+from app.services.audit import journaliser
 from app.services.security import get_current_user
 from app.services.permissions import (
     ROLE_CABINET, get_dossier_or_403, peut_gerer_dossier, require_staff,
@@ -251,6 +252,20 @@ def get_bulletin(
     return bout
 
 
+def _journaliser_statut(db: Session, action: str, bulletin: BulletinPaie, acteur: Utilisateur, statut_avant: str) -> None:
+    identite = {
+        "salarie_id": bulletin.contrat.salarie_id if bulletin.contrat else None,
+        "contrat_id": bulletin.contrat_id,
+        "mois": bulletin.mois, "annee": bulletin.annee,
+    }
+    journaliser(
+        db, action, objet_type="bulletin", objet_id=bulletin.id, acteur=acteur,
+        dossier_id=bulletin.dossier_id,
+        avant={"statut": statut_avant}, apres={**identite, "statut": bulletin.statut},
+        seulement_les_changements=False,
+    )
+
+
 @router.put("/bulletins/{bulletin_id}/valider", response_model=BulletinPaieOut)
 def validate_bulletin(
     bulletin_id: int,
@@ -266,7 +281,9 @@ def validate_bulletin(
                 loan = db.query(PretSalarie).filter(PretSalarie.id == line.pret_id).first()
                 if loan:
                     loan.reste_a_rembourser = round(max(0.0, loan.reste_a_rembourser - line.montant_cs), 2)
+        statut_avant = bulletin.statut
         bulletin.statut = "valide"
+        _journaliser_statut(db, "bulletin.valider", bulletin, current_user, statut_avant)
         db.commit()
         db.refresh(bulletin)
     
@@ -317,6 +334,7 @@ def invalidate_bulletin(
                 loan.reste_a_rembourser = round(loan.reste_a_rembourser + line.montant_cs, 2)
 
     bulletin.statut = "brouillon"
+    _journaliser_statut(db, "bulletin.invalider", bulletin, current_user, "valide")
     db.commit()
     db.refresh(bulletin)
 

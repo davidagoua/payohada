@@ -151,7 +151,11 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "noreply@payohada.com"
     EMAIL_FROM_NAME: str = "payohada Paie"
 
-    @field_validator("JWT_SECRET", "SECRET_KEY")
+    #: Clé partagée avec la Console : protège les routes `/api/v1/internal/*`
+    #: (en-tête `X-Service-Key`). Vide : ces routes sont désactivées (404).
+    INTERNAL_SERVICE_KEY: str = ""
+
+    @field_validator("JWT_SECRET", "SECRET_KEY", "INTERNAL_SERVICE_KEY")
     @classmethod
     def _refuser_secret_public(cls, valeur: Optional[str], info) -> Optional[str]:
         """Refuse une clé de signature publique ou triviale.

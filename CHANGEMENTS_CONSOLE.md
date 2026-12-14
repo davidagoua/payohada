@@ -271,6 +271,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE cab_<slug>_mig IN SCHEMA public
 
 -- La table de version Alembic n'a pas à être modifiable par le runtime
 REVOKE ALL ON TABLE alembic_version FROM cab_<slug>_app;
+-- Le journal d'audit ne se modifie pas (à rejouer après la migration 0004)
+REVOKE UPDATE, DELETE ON TABLE journal_audit FROM cab_<slug>_app;
 ```
 
 Points d'attention :
@@ -651,15 +653,15 @@ applicative.
 | Base | Une base par instance via `DATABASE_URL` | Rôle runtime DML uniquement ; migrations avec rôle dédié |
 | Migrations | **Livré** : `backend/migrer.sh` (utilise `DATABASE_URL_MIGRATION`) ; `MIGRATIONS_AU_DEMARRAGE=non` retire l'étape du démarrage | La Console lance `./migrer.sh` en tâche ponctuelle, puis démarre l'instance avec `MIGRATIONS_AU_DEMARRAGE=non` |
 | Sauvegardes | Service `sauvegardes/` encore présent ; accès dédié `SAUVEGARDE_DATABASE_URL` (le rôle DML ne peut pas faire `pg_dump`) | Le retirer de la pile applicative ; la Console le remplace |
-| Healthcheck | `GET /api/v1/sante` | Décider : la Console appelle `/api/v1/sante`, ou l'application ajoute un alias `/api/v1/health` |
-| Création du propriétaire | Pas encore d'endpoint interne dans la refonte | Ajouter `POST /api/v1/internal/proprietaire` et `POST /api/v1/internal/administrateurs`, protégés par `X-Service-Key`, idempotents (`409` si le compte existe) |
-| Payload de création | — | Le payload actuel de la Console contient `email`, `prenom`, `nom`, `mot_de_passe_initial`, `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet` ; à confirmer avec l'application |
-| Endpoints internes | Absents de la refonte | Les implémenter ou faire valider un autre canal (ex. mTLS) ; la Console les appelle déjà via `X-Service-Key` |
+| Healthcheck | **Livré** : `GET /api/v1/health`, alias de `/api/v1/sante` | La Console garde `/api/v1/health` |
+| Création du propriétaire | **Livré** : `POST /api/v1/internal/proprietaire` et `POST /api/v1/internal/administrateurs`, `X-Service-Key` = `INTERNAL_SERVICE_KEY` ; `409` si ce compte existe déjà, `400` si l'adresse appartient à un autre compte ou si un autre propriétaire existe | Traiter `409` comme un succès, **pas** `400` ; mot de passe initial choisi par la Console, aucun e-mail envoyé par l'application |
+| Payload de création | **Confirmé** : `email`, `prenom`, `nom`, `mot_de_passe_initial` (≥ 8 caractères), `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet`, plus `sous_domaine` facultatif ; administrateurs : `email`, `prenom`, `nom`, `mot_de_passe_initial` | Réponse : `id`, `email`, `proprietaire_id`, `cabinet_nom`, `type_cabinet`, `must_change_password` |
+| Endpoints internes | **Livré** sous `/api/v1/internal/*` ; 404 si `INTERNAL_SERVICE_KEY` est vide, 401 si la clé est absente ou fausse | Injecter `INTERNAL_SERVICE_KEY` (unique par cabinet) |
 | Isolation multi-cabinets | Encore une partie de l'application (rôles plateforme, sous-domaines, etc.) | Cible : suppression de la couche plateforme ; la Console est la seule administration du SaaS |
 | Stockage fichiers | S3 mutualisé (`S3_*`), bucket par cabinet | Ne plus injecter `RUSTFS_*` ; fournir les variables `S3_*` du bucket du cabinet |
 | Redis | `REDIS_URL` mutualisé, préfixe par cabinet | La Console fournit l'URL et éventuellement `REDIS_PREFIXE` |
 | Initialisation données | Seeds idempotents au démarrage (DML) | Compatible avec un rôle runtime DML ; pas de DDL |
-| Usage | Tables applicatives (`dossiers`, `salaries`, `bulletins_paies`, …) | Adapter le SQL ; retirer `is_admin` ; rôle lecture seule ou endpoint |
+| Usage | **Livré** : `GET /api/v1/internal/usage?mois=&annee=` (utilisateurs actifs par rôle, sociétés, établissements, salariés actifs, bulletins du mois, dernière activité ; aucun nom ni montant) | Remplacer le SQL de `hostctl usage` par cet appel |
 | Suspension | Champ `utilisateurs.cabinet_suspendu` encore présent | Ne plus l'utiliser ; la Console gère la suspension à l'entrée/aux services |
 
 **Décisions à prendre avec l'équipe applicative avant développement :**

@@ -55,6 +55,7 @@ def _fichiers() -> None:
 
 
 @router.get("/sante")
+@router.get("/health", include_in_schema=False)  # alias attendu par la Console
 def sante():
     composants = {
         "base": _verifier("base", _base),

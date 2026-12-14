@@ -1477,6 +1477,37 @@ class Tache(TimestampMixin, Base):
     battement_le = Column(DateTime(timezone=True))
 
 
+# ─────────────────────────────────────────
+#  JOURNAL D'AUDIT
+# ─────────────────────────────────────────
+
+class JournalAudit(Base):
+    """Trace des opérations sensibles : qui, quoi, quand, avant/après.
+
+    Constantes et plan de paie, validation et invalidation des bulletins,
+    suspension, comptes créés par la Console. L'entrée est écrite dans la même
+    transaction que l'opération : pas d'opération sans trace, pas de trace
+    d'une opération annulée. Les entrées ne sont jamais modifiées.
+    """
+    __tablename__ = "journal_audit"
+    __table_args__ = (Index("ix_journal_audit_objet", "objet_type", "objet_id"),)
+
+    id = Column(Integer, primary_key=True)
+    cree_le = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    #: Compte à l'origine de l'opération (NULL : Console, tâche système, ou
+    #: compte supprimé depuis ; `acteur` garde alors son libellé).
+    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id", ondelete="SET NULL"), nullable=True, index=True)
+    acteur = Column(String(150), nullable=False)
+    action = Column(String(60), nullable=False, index=True)
+    objet_type = Column(String(40), nullable=False)
+    objet_id = Column(String(64), nullable=True)
+    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="SET NULL"), nullable=True, index=True)
+    #: Valeurs avant / après (seulement les champs modifiés pour une mise à jour).
+    avant = Column(JSON)
+    apres = Column(JSON)
+    adresse_ip = Column(String(45))
+
+
 # Commentaires PostgreSQL des tables et colonnes (documentation du schéma).
 from app.models import commentaires as _commentaires  # noqa: E402
 
