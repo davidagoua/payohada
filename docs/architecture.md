@@ -17,6 +17,12 @@ navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRP
 | `postgres` | Base de données (schéma : `backend/schema.sql`) | `postgres:17-alpine` |
 | `redis` | Jetons de rafraîchissement, révocations, compteurs anti brute-force | `redis:7-alpine` |
 | `rustfs` | Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports) | `rustfs/rustfs:1.0.7` |
+| `sauvegardes` | Sauvegarde chiffrée nocturne de la base et des fichiers vers un S3 externe, exercice de restauration le dimanche ([runbook](exploitation/sauvegardes.md)) | `sauvegardes/Dockerfile` |
+
+**Santé.** `GET /api/v1/sante` (public, sans données) : 503 si la base ne
+répond pas, sinon 200 avec `ok` ou `degrade` et l'état de Redis, du moteur et
+du stockage des fichiers. Sert de healthcheck au service `backend` ; Caddy
+attend qu'il soit sain.
 
 ## Moteur de paie (`moteur-paie/`)
 

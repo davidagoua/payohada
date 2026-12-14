@@ -109,6 +109,16 @@ jobs:
           NUXT_PUBLIC_API_BASE: http://localhost:8000/api/v1
         run: bun run build
 
+  sauvegardes:
+    name: Service de sauvegarde
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -s sh -e SC1091 sauvegardes/*.sh
+      - name: Construction de l'image
+        run: docker build -t payohada-sauvegardes:ci sauvegardes
+
   secrets:
     name: Détection de secrets
     runs-on: ubuntu-latest
