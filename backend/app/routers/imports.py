@@ -206,7 +206,7 @@ async def analyser_fichier(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 "La base de données ne contient pas encore la table des imports. "
-                "Appliquez les migrations (python apply_migrations.py) puis "
+                "Appliquez les migrations (alembic upgrade head) puis "
                 "redémarrez l'API."
             ),
         )
@@ -258,7 +258,7 @@ def executer_import(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 "La base de données ne contient pas encore la table des imports. "
-                "Appliquez les migrations (python apply_migrations.py) puis "
+                "Appliquez les migrations (alembic upgrade head) puis "
                 "redémarrez l'API."
             ),
         )

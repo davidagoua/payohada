@@ -1,8 +1,9 @@
 #!/bin/sh
-# Applique les migrations idempotentes avant de démarrer l'API.
-# La table `imports` (et les colonnes ajoutées) doivent exister en production.
+# Met la base au niveau des modèles (migrations Alembic), puis démarre l'API.
+# Plusieurs instances peuvent démarrer ensemble : un verrou PostgreSQL
+# (alembic/env.py) garantit qu'une seule migre.
 set -eu
-echo "[payohada] Application des migrations de schéma..."
-python apply_migrations.py
+echo "[payohada] Migrations de la base (alembic upgrade head)..."
+alembic upgrade head
 echo "[payohada] Démarrage de l'API..."
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000

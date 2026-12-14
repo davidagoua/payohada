@@ -1,75 +1,63 @@
+"""Environnement Alembic : migrations PostgreSQL de PayOHADA.
+
+* La base visée est `DATABASE_URL` (configuration de l'application).
+* Un verrou consultatif PostgreSQL sérialise les migrations : plusieurs
+  instances de l'API qui démarrent ensemble ne migrent qu'une fois.
+* `compare_type=True` : `alembic check` signale aussi les écarts de type.
+"""
 import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
 from alembic import context
+from sqlalchemy import create_engine, pool, text
 
-# Assurer que le dossier racine du projet est chargé
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.config import settings
-from app.database import Base
-# Import explicite pour que Base.metadata connaisse les modèles
-from app.models import models
+from app.config import settings  # noqa: E402
+from app.database import Base  # noqa: E402
+from app.models import models  # noqa: E402,F401 - enregistre les tables
 
-# Config object de l'environnement Alembic
 config = context.config
-
-# Setup logger
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+if config.config_file_name is not None and config.attributes.get("journaux", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
+#: Identifiant arbitraire du verrou consultatif des migrations.
+VERROU_MIGRATIONS = 7_204_211
 
-def get_url():
-    url = settings.DATABASE_URL
-    if url.startswith("postgres://"):
-        url = url.replace("postgres://", "postgresql://", 1)
-    return url
+
+def url() -> str:
+    valeur = config.attributes.get("url") or settings.DATABASE_URL
+    if valeur.startswith("postgres://"):
+        valeur = valeur.replace("postgres://", "postgresql://", 1)
+    if not valeur.startswith("postgresql"):
+        raise SystemExit(
+            "Alembic ne gère que PostgreSQL. En développement SQLite, les tables "
+            "sont créées depuis les modèles au démarrage de l'API."
+        )
+    return valeur
 
 
 def run_migrations_offline() -> None:
-    """Exécute les migrations en mode offline (sans connexion directe à la BDD)."""
-    url = get_url()
-    context.configure(
-        url=url,
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
-    )
-
+    context.configure(url=url(), target_metadata=target_metadata, literal_binds=True, compare_type=True)
     with context.begin_transaction():
         context.run_migrations()
 
 
 def run_migrations_online() -> None:
-    """Exécute les migrations en mode online."""
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = get_url()
-
-    # Si c'est du SQLite, on force des paramètres adaptés
-    connect_args = {}
-    if get_url().startswith("sqlite"):
-        connect_args = {"check_same_thread": False}
-
-    connectable = engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-        connect_args=connect_args
-    )
-
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
-
-        with context.begin_transaction():
-            context.run_migrations()
+    moteur = create_engine(url(), poolclass=pool.NullPool)
+    with moteur.connect() as connexion:
+        connexion.execute(text("select pg_advisory_lock(:v)"), {"v": VERROU_MIGRATIONS})
+        connexion.commit()
+        try:
+            context.configure(connection=connexion, target_metadata=target_metadata, compare_type=True)
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            connexion.execute(text("select pg_advisory_unlock(:v)"), {"v": VERROU_MIGRATIONS})
+            connexion.commit()
 
 
 if context.is_offline_mode():

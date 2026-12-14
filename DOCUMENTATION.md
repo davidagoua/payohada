@@ -18,7 +18,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python alter_db.py       # Exécute les migrations du schéma
+alembic upgrade head     # Schéma PostgreSQL (avec SQLite : tables créées au démarrage)
 python create_admin.py --email admin@moncabinet.ci --password 'MotDePasse!23'  # 1er administrateur
 uvicorn app.main:app --reload --port 8000
 ```
@@ -31,7 +31,10 @@ uvicorn app.main:app --reload --port 8000
 
 ```bash
 cd backend
-python -m unittest discover -s tests -t . -v
+python -m unittest discover -s tests -t . -v      # SQLite, rapide
+# Comme en CI et en production : PostgreSQL, schéma construit par Alembic
+DATABASE_URL_TESTS=postgresql://payohada:…@localhost:5432/payohada_tests \
+  python -m unittest discover -s tests -t . -v
 ```
 
 La suite couvre le moteur de paie (CNPS, ITS, RICF, heures supplémentaires,
@@ -43,46 +46,42 @@ absences, prêts, mode net→brut, idempotence) et le contrôle d'accès de l'AP
 
 ##  Migrations de base de données
 
-**La base de production est un PostgreSQL 17 standard : `backend/schema.sql` est
-la source de vérité du schéma.** Toute modification de la base doit y être
-ajoutée, **de manière incrémentale**, dans la section
-`MIGRATION INCREMENTALE` située à la fin du fichier — sans réécrire les
-`CREATE TABLE` d'origine, afin de préserver l'historique.
+Le schéma PostgreSQL est géré par **Alembic** (`backend/alembic/`). Les modèles
+SQLAlchemy (`app/models/models.py`) décrivent le schéma ; chaque évolution est
+une révision versionnée.
+
+| Révision | Contenu |
+|---|---|
+| `0001_reference` | Ancien `schema.sql`, figé (`alembic/versions/sql/0001_reference.sql`). Base vide : exécuté en entier. Base créée avant Alembic : seule sa section idempotente est rejouée. |
+| `0002_alignement` | Noms d'index, index redondants, horodatages obligatoires : après elle, base et modèles concordent exactement. |
 
 ### Appliquer les migrations
 
-Sur une base **existante**, exécuter uniquement la partie incrémentale du
-fichier (à partir du repère `-- MIGRATION INCREMENTALE`) :
-
 ```bash
-# Extraction de la partie incrémentale
-sed -n '/-- MIGRATION INCREMENTALE/,$p' backend/schema.sql > /tmp/migration.sql
-
-# Relecture puis application sur la base de production
-psql "$DATABASE_URL" --single-transaction -f /tmp/migration.sql
+cd backend
+alembic upgrade head          # sur DATABASE_URL
+alembic current               # révision de la base
+alembic check                 # écart entre les modèles et la base ? (doit être vide)
 ```
 
-Sur une base **vierge**, le fichier complet s'applique d'un bloc :
+En Docker, `docker-entrypoint.sh` lance `alembic upgrade head` avant l'API. Un
+verrou PostgreSQL empêche deux instances de migrer en même temps. Une base de
+production existante (créée par `schema.sql`, sans table `alembic_version`) est
+prise en charge au premier démarrage, sans manipulation.
 
-```bash
-psql "$DATABASE_URL" --single-transaction -f backend/schema.sql
-```
+### Faire évoluer le schéma
 
-### Règles à respecter
+1. Modifier les modèles.
+2. Générer la révision, puis **la relire** (renommages, données à reprendre,
+   valeurs par défaut des colonnes `NOT NULL` ajoutées à une table remplie) :
+   ```bash
+   alembic revision --autogenerate -m "ajout de la colonne X"
+   ```
+3. `alembic upgrade head` sur une base locale, puis la suite de tests sur
+   PostgreSQL. `tests/test_migrations.py` échoue si un modèle a changé sans
+   migration.
 
-- **Idempotence obligatoire** : `ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT
-  EXISTS`, `CREATE INDEX IF NOT EXISTS`, `INSERT ... WHERE NOT EXISTS`, ou blocs
-  `DO $$ ... IF NOT EXISTS (SELECT 1 FROM pg_constraint ...) $$`. La section
-  incrémentale doit pouvoir être rejouée plusieurs fois sans erreur.
-- **Pas de référence en avant** : une colonne ne peut référencer par clé
-  étrangère qu'une table déjà créée plus haut dans le fichier.
-- **Ordre de déploiement** : appliquer la migration **avant** de déployer le code
-  correspondant.
-- **Données sensibles** : ne jamais insérer de mot de passe ni de secret.
-
-> Le fichier est validé en continu : il a été appliqué sur une base PostgreSQL
-> vierge (40 tables, 97 index) puis sa section incrémentale rejouée trois fois
-> de suite sans erreur.
+Ne jamais modifier une révision déjà déployée : en ajouter une nouvelle.
 
 ### Lancement du Frontend
 ```bash
@@ -429,8 +428,7 @@ logiciel_paie/
 │   │       └── rate_limit.py      # Anti brute-force sur l'authentification
 │   ├── tests/                     # Tests de non-régression (unittest)
 │   ├── create_admin.py            # Création / promotion d'un administrateur
-│   ├── alter_db.py                # Script de migration automatique SQLite / PostgreSQL
-│   └── schema.sql                 # Schéma SQL de référence complet
+│   └── alembic/                   # Migrations du schéma PostgreSQL (alembic upgrade head)
 ├── frontend/
 │   ├── app/
 │   │   ├── components/            # BulletinVariablesModales, etablissement/ (onglets Infos, Bulletins), salarie/ (rubriques RH)
@@ -548,37 +546,8 @@ logiciel_paie/
 - Suite de tests de non-régression (moteur de paie et API) : `python -m unittest discover -s tests -t . -v`.
 
 #### Appliquer les migrations
-`backend/schema.sql` est la source de vérité du schéma. Sa **section
-incrémentale**, à la fin du fichier, regroupe toutes les évolutions ajoutées
-depuis (colonnes, tables, index). Elle est **idempotente** : uniquement des
-`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS` et `CREATE INDEX IF NOT
-EXISTS`, donc rejouable sans effet de bord.
-
-```bash
-cd backend
-python apply_migrations.py --dry-run    # affiche l'état, n'écrit rien
-python apply_migrations.py              # applique sur DATABASE_URL
-python apply_migrations.py --url postgresql://…   # applique sur une autre base
-```
-
-Le script lit la section depuis `schema.sql`, compare l'état réel de la base aux
-tables et colonnes que l'application attend, applique le tout **dans une
-transaction** (annulée en cas d'erreur, la base restant inchangée) puis vérifie
-le résultat. Il masque le mot de passe dans ses affichages.
-
-À lancer après chaque mise à jour du code, sur la base locale comme sur
-Supabase.
-
-En déploiement Docker, l'image backend exécute désormais automatiquement
-`python apply_migrations.py` avant de démarrer `uvicorn`
-(`backend/docker-entrypoint.sh`). Il faut donc **reconstruire et redéployer
-l'image backend** pour que la table `imports` soit créée. Si le conteneur est
-démarré avec une commande personnalisée, conservez l'appel au script ou lancez
-la migration manuellement :
-
-```bash
-docker compose exec backend python apply_migrations.py
-```
+Voir [Migrations de base de données](#-migrations-de-base-de-données) :
+`alembic upgrade head`, lancé automatiquement par `backend/docker-entrypoint.sh`.
 
 Vérification du module d'import en production (compte cabinet) :
 

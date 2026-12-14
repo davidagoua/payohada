@@ -12,8 +12,6 @@ python-multipart==0.0.32
 httpx==0.27.0
 email-validator==2.3.0
 psycopg2-binary==2.9.12
-# Pilote de secours utilisé par alter_db.py lorsque psycopg2 est absent.
-psycopg[binary]==3.3.8
 # Client du moteur de paie (sidecar Go). Les stubs sont générés dans
 # app/moteur/_gen par scripts/gen-proto.sh (grpcio-tools, outil de dev).
 grpcio==1.76.0

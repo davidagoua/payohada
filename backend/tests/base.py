@@ -12,7 +12,12 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 TEST_DB_PATH = pathlib.Path(__file__).resolve().parent / "_test_payohada.sqlite3"
 
-os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
+#: Base PostgreSQL jetable (ex. postgresql://payohada:pg@localhost:5432/payohada_tests) :
+#: le schéma y est construit par les migrations Alembic, comme en production,
+#: puis les tables sont vidées entre les tests. Sans elle, base SQLite créée
+#: depuis les modèles (plus rapide, moins fidèle).
+DATABASE_URL_TESTS = os.environ.get("DATABASE_URL_TESTS", "")
+os.environ["DATABASE_URL"] = DATABASE_URL_TESTS or f"sqlite:///{TEST_DB_PATH}"
 os.environ["JWT_SECRET"] = "secret-de-test-uniquement-pour-la-suite"
 # Sessions et limiteurs en mémoire, sauf si REDIS_URL_TESTS désigne un Redis
 # jetable (la suite le vide entre les tests).
@@ -53,12 +58,41 @@ from app.services.stockage import sessions  # noqa: E402
 from app.services.security import create_access_token, get_password_hash  # noqa: E402
 
 
+def migrer_base_postgres() -> None:
+    """Schéma vierge puis `alembic upgrade head` (une fois par exécution)."""
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.attributes["journaux"] = False
+    command.upgrade(config, "head")
+
+
+if DATABASE_URL_TESTS:
+    migrer_base_postgres()
+
+
+def _vider_tables_postgres() -> None:
+    from sqlalchemy import text
+
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
 def reset_database() -> None:
     """Repart d'une base vierge et rejoue le peuplement des référentiels."""
-    engine.dispose()
-    if TEST_DB_PATH.exists():
-        TEST_DB_PATH.unlink()
-    Base.metadata.create_all(bind=engine)
+    if DATABASE_URL_TESTS:
+        _vider_tables_postgres()
+    else:
+        engine.dispose()
+        if TEST_DB_PATH.exists():
+            TEST_DB_PATH.unlink()
+        Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_database(db)

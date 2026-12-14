@@ -60,7 +60,7 @@ PLAN_PAIE_REFERENCE = [
 ]
 
 
-#: Modes de paiement proposés au départ (mêmes valeurs que schema.sql).
+#: Modes de paiement proposés au départ (mêmes valeurs que la migration 0001_reference).
 MODES_PAIEMENT_REFERENCE = [
     {"code": "VIREMENT", "libelle": "Virement bancaire", "description": "Versement sur le compte bancaire du salarié", "ordre": 1},
     {"code": "MOBILE_MONEY", "libelle": "Mobile money", "description": "Orange Money, MTN MoMo, Moov Money, Wave…", "ordre": 2},
@@ -70,7 +70,7 @@ MODES_PAIEMENT_REFERENCE = [
 
 
 #: Secteurs d'activité et grilles de salaires conventionnelles (mêmes données
-#: que schema.sql), pour les bases qui n'ont pas été créées par ce script.
+#: que la migration 0001_reference), pour les bases qui n'ont pas été créées par elle.
 CHEMIN_GRILLES = pathlib.Path(__file__).resolve().parent / "data" / "grilles_conventionnelles.json"
 
 

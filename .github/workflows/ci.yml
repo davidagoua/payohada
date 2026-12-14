@@ -30,9 +30,18 @@ jobs:
         run: go test -race ./...
 
   backend:
-    name: Tests backend (API + moteur gRPC + Redis + RustFS)
+    name: Tests backend (API + PostgreSQL + moteur gRPC + Redis + RustFS)
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:17-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_USER: payohada
+          POSTGRES_PASSWORD: ci-uniquement
+          POSTGRES_DB: payohada_tests
+        options: >-
+          --health-cmd "pg_isready -U payohada -d payohada_tests" --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
@@ -75,8 +84,10 @@ jobs:
 
       - name: Lancer les tests
         env:
-          # Les tests configurent eux-mêmes une base SQLite jetable.
           JWT_SECRET: secret-de-ci-uniquement
+          # Schéma construit par les migrations Alembic, comme en production ;
+          # test_migrations vérifie qu'il concorde avec les modèles.
+          DATABASE_URL_TESTS: postgresql://payohada:ci-uniquement@localhost:5432/payohada_tests
           # Sessions et limiteurs sur un vrai Redis (vidé entre les tests).
           REDIS_URL_TESTS: redis://localhost:6379/15
           # Fichiers des cabinets sur un vrai RustFS (bucket payohada-tests).

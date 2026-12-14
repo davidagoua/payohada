@@ -33,22 +33,19 @@ les sessions. Cette page décrit la bascule d'une installation existante.
    `REDIS_PASSWORD`, `JWT_SECRET` (`openssl rand -hex 32`). Retirer les
    variables `SUPABASE_*` et `NUXT_PUBLIC_SUPABASE_*` de `backend/.env`.
 
-4. **Démarrer Postgres seul**, en **désactivant le schéma initial** : la
-   restauration apporte déjà les tables. Le plus simple est de restaurer dans
-   un volume neuf avant le premier démarrage complet :
+4. **Démarrer Postgres seul** et restaurer la sauvegarde dans le volume neuf,
+   avant le premier démarrage de l'API :
 
    ```bash
    docker compose -f coolify-compose.yaml --profile production up -d postgres
-   # Le volume neuf a reçu schema.sql : on repart d'un schéma vide avant restauration.
-   docker compose -f coolify-compose.yaml exec postgres \
-     psql -U payohada -d payohada -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
    docker compose -f coolify-compose.yaml cp payohada.dump postgres:/tmp/payohada.dump
    docker compose -f coolify-compose.yaml exec postgres \
      pg_restore -U payohada -d payohada --no-owner --no-privileges /tmp/payohada.dump
    ```
 
 5. **Démarrer le reste** : `docker compose -f coolify-compose.yaml --profile production up -d --build`.
-   L'API applique les migrations incrémentales au démarrage (`apply_migrations.py`).
+   L'API applique les migrations au démarrage (`alembic upgrade head`) : la base
+   restaurée, sans table `alembic_version`, est reconnue et mise à niveau.
 
 6. **Vérifier** : connexion d'un compte cabinet, calcul d'un bulletin, téléchargement
    d'un PDF. `docker compose logs moteur-paie` doit montrer les appels.

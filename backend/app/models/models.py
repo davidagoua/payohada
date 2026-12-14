@@ -56,19 +56,19 @@ class TimestampMixin:
 class Utilisateur(TimestampMixin, Base):
     __tablename__ = "utilisateurs"
 
-    id = Column(Integer, primary_key=True, index=True)
-    email = Column(String(150), unique=True, nullable=False, index=True)
+    id = Column(Integer, primary_key=True)
+    email = Column(String(150), unique=True, nullable=False)
     nom = Column(String(100), nullable=True)
     prenom = Column(String(100), nullable=True)
     hashed_password = Column(String(255), nullable=True)
-    supabase_uid = Column(String(255), unique=True, nullable=False, index=True)
+    supabase_uid = Column(String(255), unique=True, nullable=False)
     is_active = Column(Boolean, default=True)
     is_admin = Column(Boolean, default=False)
     #: Passe à True lorsque le mot de passe a été généré par un tiers (compte
     #: créé par le cabinet) : l'utilisateur doit le remplacer à la 1re connexion.
     must_change_password = Column(Boolean, default=False, nullable=False, server_default="false")
-    role = Column(String(20), default="cabinet", nullable=False) # "cabinet", "client", "salarie"
-    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="SET NULL"), nullable=True)
+    role = Column(String(20), default="cabinet", nullable=False, index=True) # "cabinet", "client", "salarie"
+    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="SET NULL"), nullable=True, index=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=True)
     # Informations du cabinet (pour le rôle "cabinet")
     cabinet_nom = Column(String(200), nullable=True)
@@ -77,7 +77,8 @@ class Utilisateur(TimestampMixin, Base):
     #: Propriétaire du cabinet pour un membre (gestionnaire ou co-administrateur).
     #: `NULL` pour le propriétaire lui-même et pour les autres rôles.
     cabinet_owner_id = Column(
-        Integer, ForeignKey("utilisateurs.id", ondelete="SET NULL"), nullable=True
+        Integer, ForeignKey("utilisateurs.id", ondelete="SET NULL"), nullable=True,
+        index=True,
     )
     #: Le cabinet est suspendu par l'administrateur plateforme : aucun membre
     #: ne peut se connecter ni utiliser l'API. Porté par le propriétaire.
@@ -110,7 +111,7 @@ class PeriodePaie(TimestampMixin, Base):
     """
     __tablename__ = "periodes_paie"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False, index=True)
     mois = Column(Integer, nullable=False) # 1-12
     annee = Column(String(4), nullable=False)
@@ -141,7 +142,7 @@ etablissements_modes_paiement = Table(
     "etablissements_modes_paiement",
     Base.metadata,
     Column("etablissement_id", Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), primary_key=True),
-    Column("mode_paiement_id", Integer, ForeignKey("modes_paiement.id"), primary_key=True),
+    Column("mode_paiement_id", Integer, ForeignKey("modes_paiement.id"), index=True, primary_key=True),
 )
 
 
@@ -153,7 +154,7 @@ class ModePaiement(TimestampMixin, Base):
     """
     __tablename__ = "modes_paiement"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(30), nullable=False, unique=True)
     libelle = Column(String(100), nullable=False)
     description = Column(String(255))
@@ -164,16 +165,16 @@ class ModePaiement(TimestampMixin, Base):
 class Secteur(Base):
     __tablename__ = "secteurs"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     nom = Column(String(255), nullable=False, unique=True)
 
 
 class PosteSalaire(Base):
     __tablename__ = "postes_salaires"
 
-    id = Column(Integer, primary_key=True, index=True)
-    secteur_id = Column(Integer, ForeignKey("secteurs.id", ondelete="CASCADE"), nullable=False)
-    categorie_professionnelle = Column(String(100), nullable=False)
+    id = Column(Integer, primary_key=True)
+    secteur_id = Column(Integer, ForeignKey("secteurs.id", ondelete="CASCADE"), nullable=False, index=True)
+    categorie_professionnelle = Column(String(100), nullable=False, index=True)
     echelon_categorie = Column(String(100), nullable=False)
     salaire_mensuel_fcfa = Column(Integer, nullable=True)
     taux_horaire_fcfa = Column(Numeric(6, 2), nullable=True)
@@ -193,12 +194,12 @@ class Dossier(TimestampMixin, Base):
     """
     __tablename__ = "dossiers"
 
-    id = Column(Integer, primary_key=True, index=True)
-    code = Column(String(10), unique=True, nullable=False, index=True)
+    id = Column(Integer, primary_key=True)
+    code = Column(String(10), unique=True, nullable=False)
     # L'index sur `siret` est déclaré explicitement dans __table_args__ ;
     # ne pas ajouter index=True ici (cela produisait deux DDL du même nom et
     # faisait échouer Base.metadata.create_all sur une base vierge).
-    siret = Column(String(14))
+    siret = Column(String(255))
     #: Identifiant ivoirien de la société, saisi à la création (le SIRET reste
     #: en base pour les dossiers anciens, mais n'est plus proposé à la saisie).
     rccm = Column(String(100))
@@ -218,7 +219,7 @@ class Dossier(TimestampMixin, Base):
     logo_type = Column(String(50), nullable=True)
 
     # Clé étrangère vers le propriétaire/gestionnaire
-    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
+    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False)
 
     # Relations
     @property
@@ -243,7 +244,7 @@ class Dossier(TimestampMixin, Base):
 class NetEntreprise(TimestampMixin, Base):
     __tablename__ = "net_entreprises"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False, unique=True)
     parametrage_domaine = Column(Boolean, default=False)
     nom = Column(String(100), nullable=False)
@@ -265,8 +266,8 @@ class AdresseEtablissement(Base):
     """Adresse physique d'un établissement (table embarquée via FK)."""
     __tablename__ = "adresses_etablissements"
 
-    id = Column(Integer, primary_key=True, index=True)
-    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True, nullable=False)
     adresse_postale = Column(String(200))
     adresse_postale2 = Column(String(200))
     complement_adresse = Column(String(200))
@@ -282,8 +283,8 @@ class AdresseEtablissement(Base):
 class GestionCongesPayes(Base):
     __tablename__ = "gestion_conges_payes"
 
-    id = Column(Integer, primary_key=True, index=True)
-    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True, nullable=False)
     mois_cloture_droits_cp = Column(Integer, default=5)   # Mai par défaut
     report_automatique = Column(Boolean, default=True)
     gestion_absences_heures_bulletins = Column(Boolean, default=True)
@@ -298,8 +299,8 @@ class GestionCongesPayes(Base):
 class BanqueEtablissement(Base):
     __tablename__ = "banques_etablissements"
 
-    id = Column(Integer, primary_key=True, index=True)
-    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), unique=True, nullable=False)
     virement = Column(Boolean, default=False)
     code_bic = Column(String(11))
     iban = Column(String(34))
@@ -310,7 +311,7 @@ class BanqueEtablissement(Base):
 class Etablissement(TimestampMixin, Base):
     __tablename__ = "etablissements"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(15), nullable=False)
     raison_sociale = Column(String(200), nullable=False)
@@ -415,7 +416,7 @@ class Etablissement(TimestampMixin, Base):
 class CaisseCotisation(TimestampMixin, Base):
     __tablename__ = "caisses_cotisations"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"))
     nom_caisse = Column(String(200))
     code_dsn = Column(String(50))
@@ -440,7 +441,7 @@ class CaisseCotisation(TimestampMixin, Base):
 class Salarie(TimestampMixin, Base):
     __tablename__ = "salaries"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     etablissement_id = Column(Integer, ForeignKey("etablissements.id", ondelete="CASCADE"), nullable=False)
     matricule = Column(String(50), nullable=False, index=True)
     nom = Column(String(100), nullable=False)
@@ -463,7 +464,7 @@ class Salarie(TimestampMixin, Base):
     iban = Column(String(34))
     bic = Column(String(11))
     #: Mode de versement du salaire, parmi ceux acceptés par l'établissement.
-    mode_paiement_id = Column(Integer, ForeignKey("modes_paiement.id", ondelete="SET NULL"), nullable=True)
+    mode_paiement_id = Column(Integer, ForeignKey("modes_paiement.id", ondelete="SET NULL"), nullable=True, index=True)
     is_active = Column(Boolean, default=True)
     expatrie = Column(Boolean, default=False)
     situation_matrimoniale = Column(String(50), nullable=True)
@@ -496,8 +497,8 @@ class Salarie(TimestampMixin, Base):
 class JoursHebdomadaires(Base):
     __tablename__ = "jours_hebdomadaires"
 
-    id = Column(Integer, primary_key=True, index=True)
-    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     jours_hebdo = Column(Float, default=5.0)
     jour_lundi = Column(Float, default=1.0)
     jour_mardi = Column(Float, default=1.0)
@@ -513,8 +514,8 @@ class JoursHebdomadaires(Base):
 class Horaires(Base):
     __tablename__ = "horaires"
 
-    id = Column(Integer, primary_key=True, index=True)
-    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     # Défauts alignés sur le droit du travail ivoirien / UEMOA :
     # 40 heures par semaine, soit 173,33 heures par mois.
     horaire_travail = Column(Float, default=173.33)   # heures/mois légal
@@ -534,8 +535,8 @@ class DepartSalarie(Base):
     """Informations de sortie/départ d'un salarié."""
     __tablename__ = "departs_salaries"
 
-    id = Column(Integer, primary_key=True, index=True)
-    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     date_sortie = Column(String(20))
     bulletin_post_contrat = Column(Boolean, default=False)
     bulletin_post_contrat_du = Column(String(20))
@@ -577,8 +578,8 @@ class MoisAExclure(Base):
     """Mois à exclure du calcul de paie pour un contrat."""
     __tablename__ = "mois_a_exclure"
 
-    id = Column(Integer, primary_key=True, index=True)
-    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True)
+    id = Column(Integer, primary_key=True)
+    contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     exclure_janvier = Column(Boolean, default=False)
     exclure_fevrier = Column(Boolean, default=False)
     exclure_mars = Column(Boolean, default=False)
@@ -598,7 +599,7 @@ class MoisAExclure(Base):
 class Contrat(TimestampMixin, Base):
     __tablename__ = "contrats"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
     etablissement_id = Column(Integer, ForeignKey("etablissements.id"), nullable=False)
@@ -701,7 +702,7 @@ class Contrat(TimestampMixin, Base):
 class Absence(TimestampMixin, Base):
     __tablename__ = "absences"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50))              # Code type d'absence (CP, MAL, AT, etc.)
     date_debut = Column(DateTime(timezone=True))
@@ -721,7 +722,7 @@ class Absence(TimestampMixin, Base):
 class HeureSupplementaire(TimestampMixin, Base):
     __tablename__ = "heures_supplementaires"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50))              # Code type HS (HS25, HS50, etc.)
     nombre = Column(Float, nullable=False)
@@ -738,7 +739,7 @@ class HeureSupplementaire(TimestampMixin, Base):
 class Prime(TimestampMixin, Base):
     __tablename__ = "primes"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50))              # Code prime (PRIME13, PRIMEX, etc.)
     montant = Column(Float, nullable=False)
@@ -756,7 +757,7 @@ class Option(TimestampMixin, Base):
     """Options spécifiques du bulletin (avantages en nature, frais pro, etc.)."""
     __tablename__ = "options"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50), nullable=False)
     valeur = Column(String(200))
@@ -777,7 +778,7 @@ class VariableRepriseDossier(TimestampMixin, Base):
     """Cumuls de reprise lors d'une migration de dossier."""
     __tablename__ = "variables_reprise_dossier"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50), nullable=False)
     valeur = Column(Float, default=0.0)
@@ -794,7 +795,7 @@ class VariableRepriseDossier(TimestampMixin, Base):
 class BulletinPaie(TimestampMixin, Base):
     __tablename__ = "bulletins_paies"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     dossier_id = Column(Integer, ForeignKey("dossiers.id"), nullable=False)
     mois = Column(Integer, nullable=False)   # 1-12
@@ -843,7 +844,7 @@ class LigneBulletinPaie(Base):
     """
     __tablename__ = "lignes_bulletins_paies"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     bulletin_id = Column(Integer, ForeignKey("bulletins_paies.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50), nullable=False)
     libelle = Column(String(200))
@@ -870,7 +871,7 @@ class VariableBulletin(Base):
     """Variables calculées spécifiques au bulletin."""
     __tablename__ = "variables_bulletins"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     bulletin_id = Column(Integer, ForeignKey("bulletins_paies.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50), nullable=False)
     libelle = Column(String(200))
@@ -886,7 +887,7 @@ class VariableBulletin(Base):
 class SoldeToutCompte(TimestampMixin, Base):
     __tablename__ = "soldes_tout_compte"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     date_generation = Column(DateTime(timezone=True), server_default=func.now())
     indemnite_licenciement = Column(Float, default=0.0)
@@ -918,8 +919,8 @@ class Variable(Base):
     """Référentiel des codes variables/rubriques disponibles dans le système."""
     __tablename__ = "variables"
 
-    id = Column(Integer, primary_key=True, index=True)
-    code = Column(String(50), unique=True, nullable=False, index=True)
+    id = Column(Integer, primary_key=True)
+    code = Column(String(50), unique=True, nullable=False)
     libelle = Column(String(200))
     type = Column(String(50))     # absence, hs, prime, option, reprise
     description = Column(Text)
@@ -933,7 +934,7 @@ class Variable(Base):
 class DSN(TimestampMixin, Base):
     __tablename__ = "dsns"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False)
     etablissement_id = Column(Integer, ForeignKey("etablissements.id"), nullable=False)
     mois = Column(Integer, nullable=False)
@@ -982,7 +983,7 @@ class PaiementCotisationCnps(TimestampMixin, Base):
     """
     __tablename__ = "paiements_cotisations_cnps"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     declaration_id = Column(Integer, ForeignKey("dsns.id", ondelete="CASCADE"), nullable=False, index=True)
     date_paiement = Column(Date, nullable=False)
     montant = Column(Float, nullable=False)
@@ -1002,7 +1003,7 @@ class LigneDeclarationCnps(Base):
     """
     __tablename__ = "lignes_declarations_cnps"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     declaration_id = Column(Integer, ForeignKey("dsns.id", ondelete="CASCADE"), nullable=False, index=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="SET NULL"), nullable=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="SET NULL"), nullable=True)
@@ -1035,10 +1036,10 @@ class LigneDeclarationCnps(Base):
 class Constante(Base):
     __tablename__ = "constantes"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     code = Column(String(50), nullable=False, index=True)
     description = Column(String(255), nullable=False)
-    montant = Column(Float, nullable=False, default=0.0)
+    montant = Column(Numeric(15, 2, asdecimal=False), nullable=False, default=0.0)
     unite = Column(String(20), nullable=True)
     pays = Column(String(50), nullable=False, default="CI", index=True)
     est_actif = Column(Boolean, default=True)
@@ -1053,7 +1054,7 @@ class Constante(Base):
 class PlanPaie(Base):
     __tablename__ = "plan_paie"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     type = Column(String(2), nullable=False, index=True)
     code = Column(String(20), nullable=False, index=True)
     libelle = Column(String(255), nullable=False)
@@ -1076,9 +1077,9 @@ class PlanPaie(Base):
 class Reclamation(TimestampMixin, Base):
     __tablename__ = "reclamations"
 
-    id = Column(Integer, primary_key=True, index=True)
-    bulletin_id = Column(Integer, ForeignKey("bulletins_paies.id", ondelete="CASCADE"), nullable=False)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    bulletin_id = Column(Integer, ForeignKey("bulletins_paies.id", ondelete="CASCADE"), nullable=False, index=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     sujet = Column(String(200), nullable=False)
     description = Column(Text, nullable=False)
     statut = Column(String(50), default="en_attente") # "en_attente", "traite", "rejete"
@@ -1096,8 +1097,8 @@ class Reclamation(TimestampMixin, Base):
 class EntretienEvaluation(TimestampMixin, Base):
     __tablename__ = "entretiens_evaluations"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     date_entretien = Column(Date, nullable=False)
     nom_evaluateur = Column(String(100), nullable=False)
     note_globale = Column(Float, nullable=True)
@@ -1110,8 +1111,8 @@ class EntretienEvaluation(TimestampMixin, Base):
 class VisiteMedicale(TimestampMixin, Base):
     __tablename__ = "visites_medicales"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     date_visite = Column(Date, nullable=False)
     type_visite = Column(String(50), nullable=False)  # Embauche, Reprise, Périodique
     aptitude = Column(String(50), nullable=False)     # Apte, Inapte, Apte avec réserves
@@ -1124,8 +1125,8 @@ class VisiteMedicale(TimestampMixin, Base):
 class SuiviFormation(TimestampMixin, Base):
     __tablename__ = "suivi_formations"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     intitule_formation = Column(String(200), nullable=False)
     organisme = Column(String(200), nullable=False)
     date_debut = Column(Date, nullable=False)
@@ -1139,8 +1140,8 @@ class SuiviFormation(TimestampMixin, Base):
 class SalarieAbsence(TimestampMixin, Base):
     __tablename__ = "salaries_absences"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     type_absence = Column(String(100), nullable=False)  # Congés payés, Maladie, Maternité/Paternité, Sans solde
     date_debut_absence = Column(Date, nullable=False)
     date_fin_absence = Column(Date, nullable=False)
@@ -1153,8 +1154,8 @@ class SalarieAbsence(TimestampMixin, Base):
 class PretSalarie(TimestampMixin, Base):
     __tablename__ = "prets_salaries"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     montant_pret = Column(Float, nullable=False)
     date_deblocage = Column(Date, nullable=False)
     montant_mensualite = Column(Float, nullable=False)
@@ -1167,8 +1168,8 @@ class PretSalarie(TimestampMixin, Base):
 class SalarieContratInfo(TimestampMixin, Base):
     __tablename__ = "salaries_contrats_info"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     type_contrat = Column(String(50), nullable=False)  # CDI, CDD, Apprentissage, Stage
     date_embauche = Column(Date, nullable=False)
     date_fin_contrat = Column(Date, nullable=True)
@@ -1181,8 +1182,8 @@ class SalarieContratInfo(TimestampMixin, Base):
 class SalarieService(TimestampMixin, Base):
     __tablename__ = "salaries_services"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     departement = Column(String(100), nullable=False)
     poste_occupe = Column(String(100), nullable=False)
     manager = Column(String(100), nullable=False)
@@ -1195,8 +1196,8 @@ class SalarieService(TimestampMixin, Base):
 class ArchivageDocument(TimestampMixin, Base):
     __tablename__ = "archivages_documents"
 
-    id = Column(Integer, primary_key=True, index=True)
-    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
     type_document = Column(String(100), nullable=False)
     fichier_joint = Column(String(255), nullable=True)
     date_ajout = Column(Date, nullable=False)
@@ -1208,8 +1209,8 @@ class ArchivageDocument(TimestampMixin, Base):
 class Departement(TimestampMixin, Base):
     __tablename__ = "departements"
 
-    id = Column(Integer, primary_key=True, index=True)
-    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True)
+    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False, index=True)
     nom = Column(String(100), nullable=False)
     code = Column(String(50), nullable=True)
     description = Column(Text, nullable=True)
@@ -1231,14 +1232,14 @@ class PasswordResetToken(Base):
     """
     __tablename__ = "password_reset_tokens"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     utilisateur_id = Column(
         Integer,
         ForeignKey("utilisateurs.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
     used_at = Column(DateTime(timezone=True), nullable=True)
     requested_ip = Column(String(45), nullable=True)
@@ -1261,7 +1262,7 @@ class AvantageEnNature(TimestampMixin, Base):
     """
     __tablename__ = "avantages_en_nature"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False, index=True)
     mois = Column(Integer, nullable=False)
     annee = Column(String(4), nullable=False)
@@ -1328,7 +1329,7 @@ class DemandeConge(TimestampMixin, Base):
     """
     __tablename__ = "demandes_conges"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
     date_debut = Column(Date, nullable=False)
     date_fin = Column(Date, nullable=False)
@@ -1357,7 +1358,7 @@ class DemandeAcompte(TimestampMixin, Base):
     """
     __tablename__ = "demandes_acomptes"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
     montant = Column(Float, nullable=False)
     mois = Column(Integer, nullable=False)
@@ -1389,7 +1390,7 @@ class AccesDossier(TimestampMixin, Base):
     """
     __tablename__ = "acces_dossiers"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False)
 
@@ -1414,7 +1415,7 @@ class ImportJob(TimestampMixin, Base):
     """
     __tablename__ = "imports"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=False, index=True)
     utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id", ondelete="SET NULL"), nullable=True)
     type_import = Column(String(30), nullable=False)   # etablissements | salaries | contrats
@@ -1435,3 +1436,9 @@ class ImportJob(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_imports_dossier_date", "dossier_id", "created_at"),
     )
+
+
+# Commentaires PostgreSQL des tables et colonnes (documentation du schéma).
+from app.models import commentaires as _commentaires  # noqa: E402
+
+_commentaires.appliquer(Base.metadata)

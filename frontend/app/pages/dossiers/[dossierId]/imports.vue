@@ -336,7 +336,7 @@ onMounted(async () => {
         <p class="font-bold">Le module d'import n'est pas complètement installé sur le serveur.</p>
         <p v-if="!diagnostic.table_imports">
           La table <span class="font-mono">imports</span> est absente de la base. Appliquez les migrations
-          (<span class="font-mono">python apply_migrations.py</span>) puis redémarrez l'API.
+          (<span class="font-mono">alembic upgrade head</span>) puis redémarrez l'API.
         </p>
         <p v-if="!diagnostic.ecriture_possible">
           Le stockage des fichiers n'est pas accessible en écriture :

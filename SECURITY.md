@@ -10,7 +10,8 @@
 L'ordre des étapes est important : révoquer d'abord, purger ensuite.
 
 > **Avant de déployer le correctif** : appliquer la migration de schéma sur la
-> base Supabase (section `MIGRATION INCREMENTALE` de `backend/schema.sql`), puis
+> base Supabase (section `MIGRATION INCREMENTALE` de l'ancien `backend/schema.sql`,
+> aujourd'hui `backend/alembic/versions/sql/0001_reference.sql`, appliquée par `alembic upgrade head`), puis
 > reprendre les comptes sans mot de passe (§1.2.1). Voir
 > [`DOCUMENTATION.md`](DOCUMENTATION.md#-migrations-de-base-de-données).
 

@@ -41,7 +41,9 @@ if not settings.REDIS_URL and not settings.DEBUG:
         "Acceptable pour une instance unique ; les sessions sont perdues au redémarrage."
     )
 
-# En mode développement avec SQLite, on initialise automatiquement les tables
+# Développement avec SQLite : tables créées depuis les modèles. Avec
+# PostgreSQL, le schéma est géré par Alembic (alembic upgrade head, lancé par
+# docker-entrypoint.sh).
 if settings.DATABASE_URL.startswith("sqlite"):
     Base.metadata.create_all(bind=engine)
 
@@ -67,7 +69,7 @@ try:
         logger.info("Sous-domaine attribué à %d cabinet(s).", attribues)
 except Exception:  # pragma: no cover - colonne absente avant la migration
     db.rollback()
-    logger.exception("Attribution des sous-domaines impossible (section 20 de schema.sql exécutée ?)")
+    logger.exception("Attribution des sous-domaines impossible (migrations appliquées ? alembic upgrade head)")
 finally:
     db.close()
 

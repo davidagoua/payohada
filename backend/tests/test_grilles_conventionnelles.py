@@ -1,7 +1,7 @@
 """Secteurs d'activité et grilles de salaires conventionnelles.
 
 Ces référentiels doivent être présents sur toute base, y compris une base qui
-n'a pas été créée par schema.sql : ils sont peuplés au démarrage de l'API.
+n'a pas été créée par la migration de référence : ils sont peuplés au démarrage de l'API.
 """
 import json
 import unittest

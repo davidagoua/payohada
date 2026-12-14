@@ -14,7 +14,7 @@ navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRP
 | `caddy` | Sert le frontend Nuxt (SPA statique) et proxifie `/api/*` vers l'API | `frontend/Dockerfile` |
 | `backend` | API FastAPI : authentification, règles d'accès, lecture/écriture de la base, éditions, déclarations | `backend/Dockerfile` |
 | `moteur-paie` | Calcul de paie en Go, appelé en gRPC. Ne lit ni n'écrit la base | `moteur-paie/Dockerfile` |
-| `postgres` | Base de données (schéma : `backend/schema.sql`) | `postgres:17-alpine` |
+| `postgres` | Base de données ; schéma géré par Alembic (`backend/alembic/`), migré au démarrage de l'API | `postgres:17-alpine` |
 | `redis` | Jetons de rafraîchissement, révocations, compteurs anti brute-force | `redis:7-alpine` |
 | `rustfs` | Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports) | `rustfs/rustfs:1.0.7` |
 | `sauvegardes` | Sauvegarde chiffrée nocturne de la base et des fichiers vers un S3 externe, exercice de restauration le dimanche ([runbook](exploitation/sauvegardes.md)) | `sauvegardes/Dockerfile` |
@@ -128,7 +128,7 @@ attribuer un domaine au port 9001 du service `rustfs`.
 # Moteur de paie
 cd moteur-paie && go run ./cmd/moteur-paie            # écoute sur :50051
 
-# API (SQLite, sessions en mémoire)
+# API (SQLite, sessions en mémoire ; tables créées depuis les modèles)
 cd backend && JWT_SECRET=dev-$(openssl rand -hex 16) .venv/bin/uvicorn app.main:app --reload
 
 # Frontend
@@ -139,6 +139,8 @@ Les tests backend compilent et démarrent eux-mêmes le moteur :
 
 ```bash
 cd backend && .venv/bin/python -m unittest discover -s tests -t .
+# Sur PostgreSQL, schéma construit par Alembic (comme la CI) :
+DATABASE_URL_TESTS=postgresql://… .venv/bin/python -m unittest discover -s tests -t .
 # Contre un vrai Redis :
 REDIS_URL_TESTS=redis://localhost:6379/15 .venv/bin/python -m unittest discover -s tests -t .
 # Contre un vrai RustFS (bucket payohada-tests) :
