@@ -10,6 +10,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.sql import func
+
+#: Montants en FCFA : décimal exact au centime en base (plus d'erreurs
+#: d'arrondi binaire dans les sommes), lus en `float` côté Python, comme le
+#: moteur de paie les manipule (asdecimal=False).
+Montant = Numeric(14, 2, asdecimal=False)
+#: Colonnes mixtes (montant ou quantité : heures, jours) et taux horaire :
+#: 4 décimales.
+MontantPrecis = Numeric(16, 4, asdecimal=False)
 from app.database import Base
 import calendar
 import enum
@@ -622,8 +630,8 @@ class Contrat(TimestampMixin, Base):
     cas_particuliers = Column(Integer)
 
     # Rémunération
-    salaire_mensuel = Column(Float, default=0.0)
-    salaire_horaire = Column(Float, default=0.0)
+    salaire_mensuel = Column(Montant, default=0.0)
+    salaire_horaire = Column(MontantPrecis, default=0.0)
     type_salaire = Column(String(10), default="Mensuel")   # Mensuel | Horaire
     nbr_heures_travail_mensuel_majorees = Column(Float, default=0.0)
 
@@ -640,15 +648,15 @@ class Contrat(TimestampMixin, Base):
     tags = Column(Text)             # Séparé par ","
     statut = Column(String(20), default="actif")
     unite_temps = Column(String(10), default="Heures")
-    sursalaire = Column(Float, default=0.0)
-    indemnite_transport = Column(Float, default=0.0)
-    dotation_telephonique = Column(Float, default=0.0)
+    sursalaire = Column(Montant, default=0.0)
+    indemnite_transport = Column(Montant, default=0.0)
+    dotation_telephonique = Column(Montant, default=0.0)
     mode_calcul = Column(String(10), default="brut")
     poste_salaire_id = Column(Integer, ForeignKey("postes_salaires.id", ondelete="SET NULL"), nullable=True)
     #: Salaire minimum conventionnel mensuel de la catégorie. Sert de base à la
     #: gratification annuelle (art. 53) et aux frais funéraires. Laisser à 0
     #: pour utiliser la grille du poste de salaire rattaché.
-    smhc_mensuel = Column(Float, default=0.0)
+    smhc_mensuel = Column(Montant, default=0.0)
     #: Type de salarié déclaré à la CNPS : M (mensuel), J (journalier) ou
     #: H (horaire). Vide : déduit du type de salaire (`type_salarie_cnps`).
     cnps_type_salarie = Column(String(1), nullable=True)
@@ -742,11 +750,11 @@ class Prime(TimestampMixin, Base):
     id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50))              # Code prime (PRIME13, PRIMEX, etc.)
-    montant = Column(Float, nullable=False)
+    montant = Column(Montant, nullable=False)
     mois = Column(Integer)
     annee = Column(String(4))
     libelle = Column(String(200))
-    base = Column(Float, nullable=True)
+    base = Column(Montant, nullable=True)
     taux = Column(Float, nullable=True)
     est_persistant = Column(Boolean, default=False)
 
@@ -802,11 +810,11 @@ class BulletinPaie(TimestampMixin, Base):
     annee = Column(Integer, nullable=False)
     statut = Column(String(30), default="brouillon")  # brouillon | calcule | valide | envoye
     date_paiement = Column(DateTime(timezone=True))
-    salaire_brut = Column(Float, default=0.0)
-    cotisations_salariales = Column(Float, default=0.0)
-    cotisations_patronales = Column(Float, default=0.0)
-    net_a_payer = Column(Float, default=0.0)
-    net_imposable = Column(Float, default=0.0)
+    salaire_brut = Column(Montant, default=0.0)
+    cotisations_salariales = Column(Montant, default=0.0)
+    cotisations_patronales = Column(Montant, default=0.0)
+    net_a_payer = Column(Montant, default=0.0)
+    net_imposable = Column(Montant, default=0.0)
     commentaire = Column(Text)
     inclure_document_de_sortie = Column(Boolean, default=False)
 
@@ -848,14 +856,14 @@ class LigneBulletinPaie(Base):
     bulletin_id = Column(Integer, ForeignKey("bulletins_paies.id", ondelete="CASCADE"), nullable=False)
     code = Column(String(50), nullable=False)
     libelle = Column(String(200))
-    salaire_base = Column(Float, default=0.0)
-    base_s = Column(Float, default=0.0)      # Base salarié
-    base_p = Column(Float, default=0.0)      # Base patronal
+    salaire_base = Column(Montant, default=0.0)
+    base_s = Column(MontantPrecis, default=0.0)      # Base salarié
+    base_p = Column(MontantPrecis, default=0.0)      # Base patronal
     taux_s = Column(Float, default=0.0)      # Taux salarié
     taux_p = Column(Float, default=0.0)      # Taux patronal
-    montant_pr = Column(Float, default=0.0)  # Montant à percevoir
-    montant_cs = Column(Float, default=0.0)  # Montant cotisation salarié
-    montant_cp = Column(Float, default=0.0)  # Montant cotisation patronal
+    montant_pr = Column(Montant, default=0.0)  # Montant à percevoir
+    montant_cs = Column(Montant, default=0.0)  # Montant cotisation salarié
+    montant_cp = Column(Montant, default=0.0)  # Montant cotisation patronal
     pret_id = Column(Integer, ForeignKey("prets_salaries.id", ondelete="SET NULL"), nullable=True)
 
     bulletin = relationship("BulletinPaie", back_populates="lignes")
@@ -890,21 +898,21 @@ class SoldeToutCompte(TimestampMixin, Base):
     id = Column(Integer, primary_key=True)
     contrat_id = Column(Integer, ForeignKey("contrats.id", ondelete="CASCADE"), unique=True, nullable=False)
     date_generation = Column(DateTime(timezone=True), server_default=func.now())
-    indemnite_licenciement = Column(Float, default=0.0)
-    indemnite_conges_payes = Column(Float, default=0.0)
-    indemnite_preavis = Column(Float, default=0.0)
-    indemnite_autre = Column(Float, default=0.0)
+    indemnite_licenciement = Column(Montant, default=0.0)
+    indemnite_conges_payes = Column(Montant, default=0.0)
+    indemnite_preavis = Column(Montant, default=0.0)
+    indemnite_autre = Column(Montant, default=0.0)
     #: Indemnité de fin de CDD, 3 % du brut du contrat (art. 15.8).
-    indemnite_fin_cdd = Column(Float, default=0.0)
+    indemnite_fin_cdd = Column(Montant, default=0.0)
     #: Indemnité de décès versée aux ayants droit (décret n° 2017-210).
-    indemnite_deces = Column(Float, default=0.0)
+    indemnite_deces = Column(Montant, default=0.0)
     #: Participation aux frais funéraires : 3, 4 ou 6 × le SMHC.
-    frais_funeraires = Column(Float, default=0.0)
+    frais_funeraires = Column(Montant, default=0.0)
     #: Gratification annuelle (prime de fin d'année, art. 53).
-    gratification = Column(Float, default=0.0)
+    gratification = Column(Montant, default=0.0)
     #: Détail du calcul (JSON) : conserve la traçabilité des montants.
     detail_calcul = Column(Text, nullable=True)
-    total = Column(Float, default=0.0)
+    total = Column(Montant, default=0.0)
     statut = Column(String(30), default="genere")   # genere | valide | envoye
     commentaire = Column(Text)
 
@@ -948,8 +956,8 @@ class DSN(TimestampMixin, Base):
     #: Nature de la déclaration : `cnps_mensuelle` (cotisation nominative).
     type_declaration = Column(String(30), nullable=False, default="cnps_mensuelle", server_default="cnps_mensuelle")
     effectif = Column(Integer, default=0)
-    masse_salariale = Column(Float, default=0.0)
-    total_cotisations = Column(Float, default=0.0)
+    masse_salariale = Column(Montant, default=0.0)
+    total_cotisations = Column(Montant, default=0.0)
     #: Totaux par branche figés à la génération (JSON).
     totaux = Column(Text)
 
@@ -986,7 +994,7 @@ class PaiementCotisationCnps(TimestampMixin, Base):
     id = Column(Integer, primary_key=True)
     declaration_id = Column(Integer, ForeignKey("dsns.id", ondelete="CASCADE"), nullable=False, index=True)
     date_paiement = Column(Date, nullable=False)
-    montant = Column(Float, nullable=False)
+    montant = Column(Montant, nullable=False)
     #: e_cnps (paiement en ligne), virement, cheque, especes, autre.
     mode = Column(String(20), nullable=False, default="e_cnps")
     reference = Column(String(100))
@@ -1017,14 +1025,14 @@ class LigneDeclarationCnps(Base):
     date_depart = Column(Date)
     type_salarie = Column(String(1))
     duree_travaillee = Column(Float, default=0.0)
-    salaire_brut = Column(Float, default=0.0)
+    salaire_brut = Column(Montant, default=0.0)
     branches = Column(String(3))
-    base_retraite = Column(Float, default=0.0)
-    base_pf_at_am = Column(Float, default=0.0)
-    cotisation_retraite = Column(Float, default=0.0)
-    cotisation_pf = Column(Float, default=0.0)
-    cotisation_at = Column(Float, default=0.0)
-    cotisation_am = Column(Float, default=0.0)
+    base_retraite = Column(Montant, default=0.0)
+    base_pf_at_am = Column(Montant, default=0.0)
+    cotisation_retraite = Column(Montant, default=0.0)
+    cotisation_pf = Column(Montant, default=0.0)
+    cotisation_at = Column(Montant, default=0.0)
+    cotisation_am = Column(Montant, default=0.0)
 
     declaration = relationship("DSN", back_populates="lignes")
 
@@ -1156,10 +1164,10 @@ class PretSalarie(TimestampMixin, Base):
 
     id = Column(Integer, primary_key=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False, index=True)
-    montant_pret = Column(Float, nullable=False)
+    montant_pret = Column(Montant, nullable=False)
     date_deblocage = Column(Date, nullable=False)
-    montant_mensualite = Column(Float, nullable=False)
-    reste_a_rembourser = Column(Float, nullable=False)
+    montant_mensualite = Column(Montant, nullable=False)
+    reste_a_rembourser = Column(Montant, nullable=False)
 
     # Relations
     salarie = relationship("Salarie", back_populates="prets")
@@ -1282,28 +1290,28 @@ class AvantageEnNature(TimestampMixin, Base):
     nombre_cuisiniers = Column(Float, default=0.0)
 
     # Repas et autres avantages
-    cout_mensuel_repas = Column(Float, default=0.0)
+    cout_mensuel_repas = Column(Montant, default=0.0)
     exoneration_repas_applicable = Column(Boolean, default=False)
-    autres_avantages_cout_reel = Column(Float, default=0.0)
+    autres_avantages_cout_reel = Column(Montant, default=0.0)
 
     # Participations
-    participation_salarie_hors_vehicule = Column(Float, default=0.0)
+    participation_salarie_hors_vehicule = Column(Montant, default=0.0)
 
     # Véhicule
     vehicule_type = Column(String(40), nullable=True)
-    vehicule_carburant = Column(Float, default=0.0)
-    vehicule_entretien = Column(Float, default=0.0)
-    vehicule_assurance = Column(Float, default=0.0)
-    vehicule_vignette = Column(Float, default=0.0)
-    vehicule_autres = Column(Float, default=0.0)
+    vehicule_carburant = Column(Montant, default=0.0)
+    vehicule_entretien = Column(Montant, default=0.0)
+    vehicule_assurance = Column(Montant, default=0.0)
+    vehicule_vignette = Column(Montant, default=0.0)
+    vehicule_autres = Column(Montant, default=0.0)
     vehicule_nombre_beneficiaires = Column(Integer, default=1)
-    vehicule_forfait_mensuel = Column(Float, default=0.0)
-    vehicule_valeur_reelle = Column(Float, default=0.0)
-    vehicule_participation = Column(Float, default=0.0)
-    vehicule_valeur_reelle_cnps = Column(Float, default=0.0)
+    vehicule_forfait_mensuel = Column(Montant, default=0.0)
+    vehicule_valeur_reelle = Column(Montant, default=0.0)
+    vehicule_participation = Column(Montant, default=0.0)
+    vehicule_valeur_reelle_cnps = Column(Montant, default=0.0)
 
     # Assiette sociale (valeur réelle) — distincte de l'assiette fiscale
-    valeur_reelle_hors_vehicule_cnps = Column(Float, nullable=True)
+    valeur_reelle_hors_vehicule_cnps = Column(Montant, nullable=True)
 
     # Récurrence : un avantage persistant s'applique aux mois suivants
     est_persistant = Column(Boolean, default=False)
@@ -1360,7 +1368,7 @@ class DemandeAcompte(TimestampMixin, Base):
 
     id = Column(Integer, primary_key=True)
     salarie_id = Column(Integer, ForeignKey("salaries.id", ondelete="CASCADE"), nullable=False)
-    montant = Column(Float, nullable=False)
+    montant = Column(Montant, nullable=False)
     mois = Column(Integer, nullable=False)
     annee = Column(String(4), nullable=False)
     motif = Column(Text, nullable=True)

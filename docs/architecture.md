@@ -101,6 +101,14 @@ saisies (`anciennete_en_mois`, `jours_service_annuels`…) et les agrégations d
 reporting (cumuls, déclarations CNPS, DISA/DASC), qui lisent des bulletins déjà
 calculés.
 
+**Montants.** En base, les montants sont des `NUMERIC(14,2)` exacts au
+centime (migration `0005_montants_exacts`) : plus de bruit binaire dans les
+sommes (masse salariale, déclarations). Python les lit en `float`
+(`asdecimal=False`) et le moteur calcule en `float64` arrondi au centime,
+comme avant : la conversion n'a changé aucun résultat (recalcul de 400
+bulletins identique au centime). En SQLite (développement, tests), ces
+colonnes restent stockées en réel.
+
 **Exactitude.** Les résultats sont identiques au centime à ceux de l'ancien
 moteur Python : `round()` reproduit (égalité vers le pair), produits convertis
 en `float64` pour empêcher la fusion FMA sur arm64, sommes naïves comme

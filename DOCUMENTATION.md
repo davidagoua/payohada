@@ -54,6 +54,22 @@ une révision versionnée.
 |---|---|
 | `0001_reference` | Ancien `schema.sql`, figé (`alembic/versions/sql/0001_reference.sql`). Base vide : exécuté en entier. Base créée avant Alembic : seule sa section idempotente est rejouée. |
 | `0002_alignement` | Noms d'index, index redondants, horodatages obligatoires : après elle, base et modèles concordent exactement. |
+| `0003_taches` | File des tâches de fond (`taches`). |
+| `0004_journal_audit` | Journal d'audit (`journal_audit`). |
+| `0005_montants_exacts` | 55 colonnes de montants de `double precision` à `NUMERIC(14,2)` (`NUMERIC(16,4)` pour le taux horaire et les bases de ligne, qui portent aussi des heures ou des jours). **Refuse de migrer** si une seule valeur changerait (voir ci-dessous). |
+
+**Avant de déployer 0005**, vérifier la base de production, en lecture seule :
+
+```bash
+cd backend && DATABASE_URL=postgresql://… python verifier_montants.py
+```
+
+Code 0 : la conversion ne modifiera aucune valeur (le bruit binaire des
+`double`, comme `1234.5600000000002`, n'est pas un écart). Code 1 : liste des
+colonnes dont des valeurs ont plus de décimales que l'échelle cible ou la
+dépassent ; les corriger (ou élargir l'échelle dans la migration) avant de
+migrer. La migration refait ce contrôle, puis recompare nombre et somme de
+chaque colonne après conversion.
 
 ### Appliquer les migrations
 
