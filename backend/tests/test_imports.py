@@ -6,7 +6,7 @@ import unittest
 from openpyxl import Workbook, load_workbook
 
 from tests.base import (
-    API, SessionLocal, auth_headers, client, make_tenant, make_user, reset_database,
+    API, ReponseTache, SessionLocal, auth_headers, client, make_tenant, make_user, reset_database,
 )
 
 from app.models import models as M
@@ -59,11 +59,12 @@ class ImportDonneesTests(unittest.TestCase):
         )
 
     def _executer(self, job_id, ignorer_erreurs=False):
-        return client.post(
+        """Lance l'exécution (tâche de fond, exécutée dans la requête en test)."""
+        return ReponseTache(client.post(
             f"{API}/imports/{job_id}/executer",
             headers=self.entetes,
             json={"ignorer_erreurs": ignorer_erreurs},
-        )
+        ))
 
     def _etabs(self):
         return self.db.query(M.Etablissement).filter(M.Etablissement.dossier_id == self.dossier.id).all()

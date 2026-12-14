@@ -104,6 +104,8 @@ bun run dev              # Lance le serveur sur http://localhost:3000
 - `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` : quota anti brute-force sur la connexion.
 - `MAX_UPLOAD_SIZE_BYTES` / `ALLOWED_UPLOAD_EXTENSIONS` : limites des pièces jointes.
 - `BUGSINK_DSN` : facultatif ; si vide, la télémétrie d'erreurs est désactivée.
+- `TACHES_EXECUTION` (`file` | `immediate`), `TACHES_PARALLELISME`, `TACHES_RETENTION_JOURS` : tâches de fond (voir `docs/architecture.md`). Vide : `file` avec PostgreSQL (service `worker`), `immediate` avec SQLite.
+- `WEB_CONCURRENCY` : processus de l'API en conteneur (2 par défaut ; 1 sans Redis).
 
 ### Configuration du parcours « mot de passe oublié »
 
@@ -283,7 +285,10 @@ Propriétés de sécurité :
 
 ### Bulletins de Paie (`/api/v1/bulletins` & `/api/v1/dossiers/{id}/bulletins`)
 - `GET /api/v1/dossiers/{id}/bulletins` : Bulletins du dossier (cabinet propriétaire, client du dossier, salarié pour ses propres bulletins).
-- `POST /api/v1/dossiers/{id}/bulletins/calculer-lot` : Calcul en masse des bulletins d'un dossier pour un mois. **Réservé au cabinet propriétaire.** Retourne `{ periode, bulletins, erreurs, total_contrats, total_calcules, total_erreurs }` : les échecs par salarié sont désormais explicites au lieu d'être silencieusement ignorés.
+- `POST /api/v1/dossiers/{id}/bulletins/calculer-lot` : Calcul en masse des bulletins d'un dossier pour un mois. **Réservé au cabinet propriétaire.** Tâche de fond (202) : son résultat vaut `{ periode, total_contrats, total_calcules, total_erreurs, erreurs }`, les échecs par salarié y sont explicites.
+- `POST /api/v1/bulletins/calculer-selection` : calcul des bulletins d'une sélection de contrats (`contrat_ids`, `mois`, `annee`, `commentaire`), mêmes droits que le calcul unitaire. Tâche de fond.
+- `POST /api/v1/bulletins/envoyer-lot` : envoi de bulletins par e-mail (`bulletin_ids`, `destinataire` = `employe` | `gestionnaire`). Tâche de fond ; résultat `{ envoyes, total_erreurs, erreurs }`.
+- `GET /api/v1/taches/{id}` : état d'une tâche de fond (`statut`, `progression`, `total`, `resultat` ou `erreur`) ; `GET /api/v1/taches/{id}/fichier` : fichier produit (PDF groupé) ; `GET /api/v1/taches` : dernières tâches de l'utilisateur.
 - `GET /api/v1/salaries/me/bulletins` : Bulletins personnels du salarié connecté.
 - `POST /api/v1/bulletins/calculer` : Calcul d'un bulletin individuel (cabinet).
 - `PUT /api/v1/bulletins/{id}/valider` : Validation définitive d'un bulletin (cabinet).
@@ -689,7 +694,7 @@ les cumuls, contrat + code + année).
 - `GET /api/v1/imports/types` — types disponibles et colonnes attendues ;
 - `GET /api/v1/imports/modeles/{type}` — modèle Excel officiel (feuille Données + Instructions) ;
 - `POST /api/v1/imports/analyser` — multipart (`dossier_id`, `type_import`, `fichier`, `mapping` optionnel) ;
-- `POST /api/v1/imports/{job_id}/executer` — exécution, `ignorer_erreurs` pour n'importer que les lignes valides ;
+- `POST /api/v1/imports/{job_id}/executer` — exécution en tâche de fond (202, suivie sur `/taches/{id}`), `ignorer_erreurs` pour n'importer que les lignes valides ;
 - `GET /api/v1/imports?dossier_id=…` — historique (50 derniers) ;
 - `GET /api/v1/imports/{job_id}` — détail et rapport.
 
@@ -927,9 +932,10 @@ Sage Saari**, généré côté serveur.
 - `app/services/bulletin_saari.py` construit le document : `construire_html_saari()`
   produit le HTML, `generer_pdf_saari()` le convertit en PDF.
 - `POST /bulletins/pdf-lot` réunit plusieurs bulletins dans **un seul PDF**, un
-  par page. Chaque bulletin est vérifié individuellement : la demande entière
-  est rejetée si l'un d'eux appartient à un autre cabinet, plutôt que de produire
-  un document partiel. Le nombre de bulletins est plafonné à 200.
+  par page, en tâche de fond ; le PDF se télécharge ensuite sur
+  `GET /taches/{id}/fichier`. Chaque bulletin est vérifié individuellement : la
+  demande entière est rejetée si l'un d'eux appartient à un autre cabinet,
+  plutôt que de produire un document partiel. Jusqu'à 5 000 bulletins.
 - `GET /bulletins/{id}/pdf` expose le même document en téléchargement
   (`inline`, pour consultation et impression directes). **Le PDF téléchargé et
   celui envoyé par email sont le même document.**

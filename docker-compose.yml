@@ -27,6 +27,10 @@ x-backend-env: &backend-env
   DOMAINES_PLATEFORME: ${DOMAINES_PLATEFORME:-}
   DEBUG: ${DEBUG:-false}
   BUGSINK_DSN: ${BUGSINK_DSN:-}
+  # Tâches de fond exécutées par le service worker (file dans PostgreSQL).
+  TACHES_EXECUTION: file
+  TACHES_PARALLELISME: ${TACHES_PARALLELISME:-2}
+  WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_USER: ${SMTP_USER:-}
@@ -127,6 +131,25 @@ services:
       timeout: 8s
       start_period: 60s
       retries: 4
+
+  # Tâches de fond (calcul de paie en lot, envois d'e-mails, PDF groupés, imports).
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.taches.worker"]
+    environment: *backend-env
+    depends_on:
+      # L'API applique les migrations avant d'être déclarée saine.
+      backend:
+        condition: service_healthy
+    stop_grace_period: 5m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-vivant') > 120)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   # Sauvegardes chiffrées (rclone crypt) de la base et des fichiers vers un
   # stockage S3 EXTERNE à ce serveur. Chaque nuit à SAUVEGARDE_HEURE, avec

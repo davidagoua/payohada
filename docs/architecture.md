@@ -3,16 +3,18 @@
 ```
                 ┌──────────────────────────── réseau interne ─────────────────────────────┐
 navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRPC──► moteur-paie (Go) :50051
-   │            (frontend Nuxt      │      │                       pur, sans état
-   │             statique)          │      ├──SQL──► PostgreSQL 17
-   │                                │      └──────► Redis 7 (sessions, limiteurs)
+   │            (frontend Nuxt      │      │                    ▲  pur, sans état
+   │             statique)          │      ├──SQL──► PostgreSQL 17 ◄──┐ (file des tâches)
+   │                                │      └──────► Redis 7         │
+   │                                │                            worker ──gRPC──┘
    └── cookie httpOnly payohada_refresh (Path=/api/v1/auth)
 ```
 
 | Service | Rôle | Image |
 |---|---|---|
 | `caddy` | Sert le frontend Nuxt (SPA statique) et proxifie `/api/*` vers l'API | `frontend/Dockerfile` |
-| `backend` | API FastAPI : authentification, règles d'accès, lecture/écriture de la base, éditions, déclarations | `backend/Dockerfile` |
+| `backend` | API FastAPI (`WEB_CONCURRENCY` processus) : authentification, règles d'accès, lecture/écriture de la base, éditions, déclarations | `backend/Dockerfile` |
+| `worker` | Tâches de fond : calcul de paie en lot, envois de bulletins par e-mail, PDF groupés, imports | `backend/Dockerfile` |
 | `moteur-paie` | Calcul de paie en Go, appelé en gRPC. Ne lit ni n'écrit la base | `moteur-paie/Dockerfile` |
 | `postgres` | Base de données ; schéma géré par Alembic (`backend/alembic/`), migré au démarrage de l'API | `postgres:17-alpine` |
 | `redis` | Jetons de rafraîchissement, révocations, compteurs anti brute-force | `redis:7-alpine` |
@@ -59,8 +61,17 @@ temps à `MOTEUR_PAIE_PARALLELISME` (défaut : nombre de cœurs), y compris les
 appels unitaires. Une erreur de saisie ou une panique n'échoue que son
 bulletin ; une annulation (délai dépassé côté API) arrête le lot. Côté API,
 `payroll.calculer_bulletins` prépare toutes les requêtes, fait **un seul**
-appel, puis enregistre les bulletins un par un. Sur 1 000 bulletins, le lot
-passe de 6,9 ms (un cœur) à 3,2 ms (8 cœurs).
+appel, puis enregistre les bulletins en une transaction. Sur 1 000 bulletins,
+le moteur passe de 6,9 ms (un cœur) à 3,2 ms (8 cœurs).
+
+**Préparation et écriture groupées.** Le moteur ne pèse presque rien : le
+coût d'un lot est la base. `payroll._DonneesPeriode` lit tout ce dont le
+moteur a besoin avec **une requête par nature de donnée** (salariés, primes,
+absences, prêts…) pour l'ensemble des contrats, puis `_ecrire` remplace les
+lignes et variables en quelques `INSERT` groupés et un seul `COMMIT`. Mesure
+sur PostgreSQL, 500 salariés : 17,8 s et 18 000 requêtes avant, **0,5 s et
+28 requêtes** après ; 5 000 salariés : 6 s. Le nombre de requêtes ne dépend
+plus du nombre de contrats (`test_calcul_lot`).
 
 Les modules Python historiques (`app/services/payroll.py`,
 `simulation_paie.py`, `avantages_nature.py`, `indemnites_rupture.py`,
@@ -122,6 +133,45 @@ attribuer un domaine au port 9001 du service `rustfs`.
   tests). Si Redis tombe en production : les limiteurs laissent passer
   (journalisé), l'authentification répond 503.
 
+## Tâches de fond (`worker`)
+
+Les traitements longs ne s'exécutent plus dans la requête HTTP : la route
+enregistre une `Tache` et répond **202** ; le navigateur suit
+`GET /api/v1/taches/{id}` (statut, `progression` / `total`, puis `resultat`
+ou `erreur`) — composable `useTaches`.
+
+| Route | Tâche | Résultat |
+|---|---|---|
+| `POST /dossiers/{id}/bulletins/calculer-lot` | calcul de tout un dossier (cabinet propriétaire) | calculés, erreurs par salarié |
+| `POST /bulletins/calculer-selection` | calcul d'une sélection de contrats | idem |
+| `POST /bulletins/envoyer-lot` | envoi aux salariés ou au gestionnaire | envoyés, erreurs par bulletin |
+| `POST /bulletins/pdf-lot` | PDF groupé (un bulletin par page) | `GET /taches/{id}/fichier` |
+| `POST /imports/{id}/executer` | exécution d'un import analysé | créations, mises à jour, erreurs |
+
+* **File dans PostgreSQL** (table `taches`) : la tâche est créée dans la
+  transaction de la requête, elle ne peut pas être perdue. Le worker réserve
+  la plus ancienne avec `FOR UPDATE SKIP LOCKED` : plusieurs fils
+  (`TACHES_PARALLELISME`) ou plusieurs conteneurs se partagent la file sans
+  doublon.
+* **Droits** vérifiés par la route, avant la création de la tâche ; une tâche
+  n'est visible que de son auteur.
+* **Arrêt** (SIGTERM) : plus de réservation, les tâches en cours se terminent
+  (`stop_grace_period: 5m`). Une tâche dont le worker a disparu (plus de
+  battement depuis 2 min) passe en échec « interrompue » ; elle n'est pas
+  rejouée d'office (un envoi d'e-mails ne doit pas partir en double).
+* **Rétention** : tâches finies et fichiers produits purgés après
+  `TACHES_RETENTION_JOURS` (7).
+* **Sans PostgreSQL** (développement SQLite, tests) : `TACHES_EXECUTION`
+  vaut `immediate`, la tâche s'exécute dans la requête et la réponse 202 porte
+  déjà son résultat.
+
+**Démarrage de l'API.** `docker-entrypoint.sh` applique les migrations, lance
+`python -m app.initialisation` (référentiels de paie, sous-domaines) **une
+fois**, puis démarre `WEB_CONCURRENCY` processus uvicorn (un seul sans Redis,
+les sessions étant alors en mémoire). En développement, l'API fait cette
+initialisation à son démarrage (`INITIALISATION_AU_DEMARRAGE`), plus à
+l'import du module.
+
 ## Développement local
 
 ```bash
@@ -130,6 +180,10 @@ cd moteur-paie && go run ./cmd/moteur-paie            # écoute sur :50051
 
 # API (SQLite, sessions en mémoire ; tables créées depuis les modèles)
 cd backend && JWT_SECRET=dev-$(openssl rand -hex 16) .venv/bin/uvicorn app.main:app --reload
+
+# Worker des tâches de fond (PostgreSQL uniquement ; avec SQLite, les tâches
+# s'exécutent dans la requête)
+cd backend && .venv/bin/python -m app.taches.worker
 
 # Frontend
 cd frontend && bun dev

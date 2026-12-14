@@ -505,7 +505,20 @@ class BulletinPdfApiTests(unittest.TestCase):
 
 
 class BulletinPdfLotTests(unittest.TestCase):
-    """Édition groupée : plusieurs bulletins dans un seul PDF, un par page."""
+    """Édition groupée : plusieurs bulletins dans un seul PDF, un par page.
+
+    L'édition est une tâche de fond : la route renvoie la tâche, le PDF se
+    télécharge ensuite sur /taches/{id}/fichier.
+    """
+
+    def _pdf(self, corps: dict):
+        r = client.post(f"{API}/bulletins/pdf-lot", headers=self.entetes, json=corps)
+        self.assertEqual(r.status_code, 202, r.text[:300])
+        tache = r.json()
+        self.assertEqual(tache["statut"], "terminee", tache)
+        fichier = client.get(f"{API}/taches/{tache['id']}/fichier", headers=self.entetes)
+        self.assertEqual(fichier.status_code, 200, fichier.text[:300])
+        return tache, fichier
 
     def setUp(self):
         reset_database()
@@ -531,13 +544,9 @@ class BulletinPdfLotTests(unittest.TestCase):
     def test_lot_de_trois_bulletins(self):
         from io import BytesIO
 
-        r = client.post(
-            f"{API}/bulletins/pdf-lot", headers=self.entetes,
-            json={"bulletin_ids": [b.id for b in self.bulletins]},
-        )
-        self.assertEqual(r.status_code, 200, r.text[:300])
+        tache, r = self._pdf({"bulletin_ids": [b.id for b in self.bulletins]})
         self.assertEqual(r.headers["content-type"], "application/pdf")
-        self.assertEqual(r.headers["x-nombre-bulletins"], "3")
+        self.assertEqual(tache["resultat"]["nombre_bulletins"], 3)
         self.assertTrue(r.content.startswith(b"%PDF-"))
 
         try:
@@ -557,14 +566,10 @@ class BulletinPdfLotTests(unittest.TestCase):
     def test_le_lot_respecte_les_choix_d_affichage(self):
         from io import BytesIO
 
-        r = client.post(
-            f"{API}/bulletins/pdf-lot", headers=self.entetes,
-            json={
-                "bulletin_ids": [b.id for b in self.bulletins],
-                "affichage": {"infos_employeur": ["adresse"], "signatures": False},
-            },
-        )
-        self.assertEqual(r.status_code, 200, r.text[:300])
+        _, r = self._pdf({
+            "bulletin_ids": [b.id for b in self.bulletins],
+            "affichage": {"infos_employeur": ["adresse"], "signatures": False},
+        })
         try:
             from pypdf import PdfReader
         except ImportError:  # pragma: no cover
@@ -575,10 +580,7 @@ class BulletinPdfLotTests(unittest.TestCase):
     def test_aucune_page_blanche_en_tete_du_lot(self):
         from io import BytesIO
 
-        r = client.post(
-            f"{API}/bulletins/pdf-lot", headers=self.entetes,
-            json={"bulletin_ids": [b.id for b in self.bulletins]},
-        )
+        _, r = self._pdf({"bulletin_ids": [b.id for b in self.bulletins]})
         try:
             from pypdf import PdfReader
         except ImportError:  # pragma: no cover
@@ -595,6 +597,22 @@ class BulletinPdfLotTests(unittest.TestCase):
             json={"bulletin_ids": [self.bulletins[0].id, 999999]},
         )
         self.assertEqual(r.status_code, 404)
+
+    def test_le_pdf_suit_l_ordre_demande(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+
+        _, r = self._pdf({"bulletin_ids": [b.id for b in reversed(self.bulletins)]})
+        pages = [p.extract_text() for p in PdfReader(BytesIO(r.content)).pages]
+        positions = [next(i for i, t in enumerate(pages) if f"LOT{n}" in t) for n in (2, 1, 0)]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_le_fichier_n_est_visible_que_de_son_auteur(self):
+        tache, _ = self._pdf({"bulletin_ids": [self.bulletins[0].id]})
+        autre = make_tenant(self.db, "cabinet-saari-lot-curieux")
+        for url in (f"{API}/taches/{tache['id']}", f"{API}/taches/{tache['id']}/fichier"):
+            with self.subTest(url=url):
+                self.assertEqual(client.get(url, headers=auth_headers(autre["user"])).status_code, 404)
 
     def test_liste_vide_refusee(self):
         r = client.post(f"{API}/bulletins/pdf-lot", headers=self.entetes,
@@ -629,12 +647,12 @@ class EnvoiBulletinParEmailTests(unittest.TestCase):
             })
             return True, "ok"
 
-        import app.routers.bulletins as routeur
+        import app.services.envoi_bulletins as routeur
         self._originel = routeur.send_email
         routeur.send_email = faux_send_email
 
     def tearDown(self):
-        import app.routers.bulletins as routeur
+        import app.services.envoi_bulletins as routeur
         routeur.send_email = self._originel
         self.db.close()
 
@@ -697,7 +715,7 @@ class EnvoiBulletinParEmailTests(unittest.TestCase):
 
     def test_l_email_part_sans_piece_jointe_si_la_generation_echoue(self):
         """Une panne de génération ne doit pas priver le salarié de sa notification."""
-        import app.routers.bulletins as routeur
+        import app.services.envoi_bulletins as routeur
         from app.services import bulletin_saari
 
         originel = bulletin_saari.generer_pdf_saari

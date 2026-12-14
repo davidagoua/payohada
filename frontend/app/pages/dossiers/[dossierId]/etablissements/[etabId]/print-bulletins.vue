@@ -80,48 +80,42 @@ const telechargementEnCours = ref(false)
 
 /**
  * Télécharge l'ensemble des bulletins sélectionnés en un seul PDF, au format
- * Sage Saari, un bulletin par page. Le document est produit par le serveur :
- * c'est exactement celui qui est joint aux emails.
+ * Sage Saari, un bulletin par page. Le document est produit par le serveur
+ * (tâche de fond) : c'est exactement celui qui est joint aux emails.
  */
+const { lancer: lancerTache, telechargerFichier } = useTaches()
+// Obtenu pendant le setup : après un `await`, l'injection n'est plus possible.
+const toast = useToast()
+const avancementPdf = ref(null)
+
 const telechargerPdfLot = async () => {
   const identifiants = bulletinsData.value.map(item => item.bulletin.id)
   if (!identifiants.length) return
 
   telechargementEnCours.value = true
+  avancementPdf.value = null
   try {
-    const config = useRuntimeConfig()
-    const { jetonValide } = useAuth()
-    const apiBase = resoudreApiBase(config.public.apiBase)
-    const reponse = await fetch(`${apiBase}/bulletins/pdf-lot`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${await jetonValide()}`
-      },
-      body: JSON.stringify({ bulletin_ids: identifiants, affichage: affichage.value })
-    })
-    if (!reponse.ok) throw new Error(`HTTP ${reponse.status}`)
-
-    const blob = await reponse.blob()
-    const lien = document.createElement('a')
-    lien.href = URL.createObjectURL(blob)
-    lien.download = `bulletins_paie_${identifiants.length}_documents.pdf`
-    lien.click()
-    URL.revokeObjectURL(lien.href)
-    useToast().add({
+    const tache = await lancerTache(
+      '/bulletins/pdf-lot',
+      { bulletin_ids: identifiants, affichage: affichage.value },
+      (t) => { avancementPdf.value = t.total ? Math.round((t.progression / t.total) * 100) : null }
+    )
+    await telechargerFichier(tache, `bulletins_paie_${identifiants.length}_documents.pdf`)
+    toast.add({
       title: 'PDF groupé téléchargé',
       description: `${identifiants.length} bulletin(s), un par page, au format Sage Saari.`,
       color: 'success'
     })
   } catch (e) {
     console.error('Erreur de téléchargement du lot :', e)
-    useToast().add({
+    toast.add({
       title: 'Téléchargement impossible',
-      description: 'La génération du PDF groupé a échoué.',
+      description: e instanceof TacheEchouee ? e.message : 'La génération du PDF groupé a échoué.',
       color: 'danger'
     })
   } finally {
     telechargementEnCours.value = false
+    avancementPdf.value = null
   }
 }
 
@@ -187,7 +181,12 @@ onMounted(() => {
         >
           <Icon :name="telechargementEnCours ? 'i-lucide-loader-2' : 'i-lucide-download'"
                  class="w-4 h-4" :class="{ 'animate-spin': telechargementEnCours }" />
-          Télécharger le PDF
+          <template v-if="telechargementEnCours">
+            Préparation du PDF{{ avancementPdf !== null ? ` (${avancementPdf} %)` : '' }}…
+          </template>
+          <template v-else>
+            Télécharger le PDF
+          </template>
         </button>
       </div>
     </div>

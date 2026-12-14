@@ -65,6 +65,22 @@ class Settings(BaseSettings):
     #: Délai maximal d'un appel au moteur, en secondes.
     MOTEUR_PAIE_TIMEOUT: float = 10.0
 
+    #: Référentiels de paie et sous-domaines initialisés au démarrage de l'API.
+    #: Faux en conteneur : docker-entrypoint.sh le fait une fois, avant de
+    #: lancer les processus de l'API.
+    INITIALISATION_AU_DEMARRAGE: bool = True
+
+    # Tâches de fond (calcul en lot, envois d'e-mails, PDF groupés, imports).
+    #: « file » : la tâche est enregistrée et exécutée par le worker
+    #: (`python -m app.taches.worker`, PostgreSQL requis). « immediate » :
+    #: exécutée dans la requête (développement SQLite, tests). Vide : « file »
+    #: avec PostgreSQL, « immediate » sinon.
+    TACHES_EXECUTION: str = ""
+    #: Tâches exécutées en parallèle par un worker.
+    TACHES_PARALLELISME: int = 2
+    #: Durée de conservation des tâches terminées et de leurs fichiers, en jours.
+    TACHES_RETENTION_JOURS: int = 7
+
     # App
     APP_NAME: str = "Logiciel de Paie"
     APP_VERSION: str = "1.0.0"

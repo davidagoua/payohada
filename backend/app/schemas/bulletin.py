@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Literal, Optional, List
 from datetime import date, datetime
 
 
@@ -114,9 +114,13 @@ class BulletinPaieOut(BulletinPaieBase):
         from_attributes = True
 
 
+#: Taille maximale d'un traitement en lot (calcul, envoi, PDF).
+MAX_LOT = 5000
+
+
 class LotPdfRequest(BaseModel):
-    """Demande d'édition PDF groupée."""
-    bulletin_ids: List[int] = Field(..., min_length=1, max_length=200)
+    """Demande d'édition PDF groupée (tâche de fond)."""
+    bulletin_ids: List[int] = Field(..., min_length=1, max_length=MAX_LOT)
     #: Choix d'affichage de l'écran d'impression ; absent = affichage par défaut.
     affichage: Optional["AffichageBulletinIn"] = None
 
@@ -137,24 +141,19 @@ class ErreurCalculLot(BaseModel):
     message: str
 
 
-class LotCalculOut(BaseModel):
-    """Résultat d'un calcul de paie en lot.
-
-    Les erreurs sont remontées explicitement : auparavant elles étaient
-    journalisées côté serveur et le client recevait une liste incomplète sans
-    aucun signe d'échec.
-    """
-    periode: str
-    bulletins: List[BulletinPaieOut] = []
-    erreurs: List[ErreurCalculLot] = []
-    total_contrats: int = 0
-    total_calcules: int = 0
-    total_erreurs: int = 0
+class CalculSelectionIn(BaseModel):
+    """Calcul des bulletins d'une sélection de contrats (tâche de fond)."""
+    contrat_ids: List[int] = Field(..., min_length=1, max_length=MAX_LOT)
+    mois: int = Field(..., ge=1, le=12)
+    annee: int = Field(..., ge=2000, le=2100)
+    commentaire: Optional[str] = Field(default=None, max_length=500)
 
 
-# ─────────────────────────────────────────
-#  SCHÉMAS SOLDE TOUT COMPTE
-# ─────────────────────────────────────────
+class EnvoiLotIn(BaseModel):
+    """Envoi de bulletins par e-mail (tâche de fond)."""
+    bulletin_ids: List[int] = Field(..., min_length=1, max_length=MAX_LOT)
+    destinataire: Literal["employe", "gestionnaire"]
+
 
 class SoldeToutCompteBase(BaseModel):
     indemnite_licenciement: Optional[float] = 0.0

@@ -15,11 +15,12 @@ exposées pour les autres modules ; elles délèguent elles aussi au moteur.
 """
 import calendar
 import logging
+from collections import defaultdict
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import func, insert, or_
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.models import (
     Absence, AvantageEnNature, BulletinPaie, Constante, Contrat, DemandeAcompte,
@@ -209,31 +210,106 @@ def _avantages_pb(avantage: AvantageEnNature):
     return saisis
 
 
-def _acomptes_valides(db: Session, salarie_id: int, mois: int, annee: int) -> float:
-    """Total des acomptes validés par l'entreprise pour la période.
+class _DonneesPeriode:
+    """Tout ce que le moteur lit, chargé **par lot** pour une période.
 
-    Une demande validée est la source du prélèvement : le bulletin la retient
-    même si personne n'a ressaisi le montant à la main.
+    Une requête par nature de donnée (salariés, primes, absences…) pour
+    l'ensemble des contrats, au lieu d'une vingtaine par bulletin : c'est ce
+    qui rend le calcul en lot rapide, le moteur Go ne pesant presque rien.
     """
-    total = (
-        db.query(func.coalesce(func.sum(DemandeAcompte.montant), 0.0))
-        .filter(
-            DemandeAcompte.salarie_id == salarie_id,
-            DemandeAcompte.mois == mois,
-            DemandeAcompte.annee == str(annee),
-            DemandeAcompte.statut == "validee",
-        )
-        .scalar()
-    )
-    return round(float(total or 0.0), 2)
+
+    def __init__(self, db: Session, contrats: list[Contrat], mois: int, annee: int):
+        self.mois, self.annee = mois, annee
+        ids = [c.id for c in contrats]
+        salaries_ids = list({c.salarie_id for c in contrats})
+        etabs_ids = list({c.etablissement_id for c in contrats})
+
+        def par(cle, lignes):
+            groupes = defaultdict(list)
+            for ligne in lignes:
+                groupes[getattr(ligne, cle)].append(ligne)
+            return groupes
+
+        def premier(cle, lignes):
+            uniques = {}
+            for ligne in lignes:
+                uniques.setdefault(getattr(ligne, cle), ligne)
+            return uniques
+
+        self.etabs = {e.id: e for e in db.query(Etablissement).options(
+            joinedload(Etablissement.dossier), joinedload(Etablissement.adresse),
+        ).filter(Etablissement.id.in_(etabs_ids))}
+        self.salaries = {s.id: s for s in db.query(Salarie).filter(Salarie.id.in_(salaries_ids))}
+        self._constantes: dict[str, dict[str, float]] = {}
+        self._db = db
+
+        # Acomptes validés par l'entreprise : une demande validée est la source
+        # du prélèvement, même si personne n'a ressaisi le montant à la main.
+        self.acomptes = {
+            salarie_id: round(float(total or 0.0), 2)
+            for salarie_id, total in db.query(DemandeAcompte.salarie_id, func.sum(DemandeAcompte.montant)).filter(
+                DemandeAcompte.salarie_id.in_(salaries_ids),
+                DemandeAcompte.mois == mois,
+                DemandeAcompte.annee == str(annee),
+                DemandeAcompte.statut == "validee",
+            ).group_by(DemandeAcompte.salarie_id)
+        }
+        self.absences = par("contrat_id", db.query(Absence).filter(
+            Absence.contrat_id.in_(ids), Absence.annee == str(annee), Absence.mois == mois,
+        ).order_by(Absence.id))
+        debut_mois = date(annee, mois, 1)
+        fin_mois = date(annee, mois, calendar.monthrange(annee, mois)[1])
+        self.absences_rh = par("salarie_id", db.query(SalarieAbsence).filter(
+            SalarieAbsence.salarie_id.in_(salaries_ids),
+            SalarieAbsence.date_debut_absence <= fin_mois,
+            SalarieAbsence.date_fin_absence >= debut_mois,
+        ).order_by(SalarieAbsence.id))
+        self.heures_sup = par("contrat_id", db.query(HeureSupplementaire).filter(
+            HeureSupplementaire.contrat_id.in_(ids),
+            HeureSupplementaire.annee == str(annee),
+            HeureSupplementaire.mois == mois,
+        ).order_by(HeureSupplementaire.id))
+        self.primes = par("contrat_id", db.query(Prime).filter(
+            Prime.contrat_id.in_(ids), _du_mois_ou_persistant(Prime, mois, annee),
+        ).order_by(Prime.id))
+        self.options = par("contrat_id", db.query(Option).filter(
+            Option.contrat_id.in_(ids), _du_mois_ou_persistant(Option, mois, annee),
+        ).order_by(Option.id))
+        # La saisie la plus récente applicable au mois.
+        self.avantages = premier("contrat_id", db.query(AvantageEnNature).filter(
+            AvantageEnNature.contrat_id.in_(ids), _du_mois_ou_persistant(AvantageEnNature, mois, annee),
+        ).order_by(AvantageEnNature.annee.desc(), AvantageEnNature.mois.desc(), AvantageEnNature.id))
+        self.prets = par("salarie_id", db.query(PretSalarie).filter(
+            PretSalarie.salarie_id.in_(salaries_ids), PretSalarie.reste_a_rembourser > 0,
+        ).order_by(PretSalarie.id))
+        self.soldes = premier("contrat_id", db.query(SoldeToutCompte).filter(
+            SoldeToutCompte.contrat_id.in_(ids),
+        ).order_by(SoldeToutCompte.id))
+        self.departs = premier("contrat_id", db.query(DepartSalarie).filter(
+            DepartSalarie.contrat_id.in_(ids),
+        ).order_by(DepartSalarie.id))
+
+    def constantes(self, etab: Optional[Etablissement]) -> dict[str, float]:
+        pays = _resolve_pays_code(self._db, etab)
+        if pays not in self._constantes:
+            self._constantes[pays] = constantes_actives(self._db, pays)
+        return self._constantes[pays]
+
+
+def _contrats_avec_horaires(db: Session, ids: list[int]) -> dict[int, Contrat]:
+    return {c.id: c for c in db.query(Contrat).options(
+        selectinload(Contrat.horaires), selectinload(Contrat.jours_hebdomadaires),
+    ).filter(Contrat.id.in_(ids))}
 
 
 def construire_requete_bulletin(
     db: Session, contrat: Contrat, mois: int, annee: int, acompte: float = 0.0,
+    donnees: Optional[_DonneesPeriode] = None,
 ):
     """Rassemble en un message gRPC tout ce dont le moteur a besoin."""
-    etab = db.query(Etablissement).filter(Etablissement.id == contrat.etablissement_id).first()
-    salarie = db.query(Salarie).filter(Salarie.id == contrat.salarie_id).first()
+    d = donnees or _DonneesPeriode(db, [contrat], mois, annee)
+    etab = d.etabs.get(contrat.etablissement_id)
+    salarie = d.salaries.get(contrat.salarie_id)
 
     horaires = contrat.horaires
     contrat_pb = pb.ContratPaie(
@@ -263,17 +339,15 @@ def construire_requete_bulletin(
             enfants_charge=int((salarie.enfants_charge if salarie else 0) or 0),
             expatrie=bool(salarie.expatrie) if salarie else False,
         ),
-        constantes=constantes_actives(db, _resolve_pays_code(db, etab)),
+        constantes=d.constantes(etab),
         acompte_saisi=float(acompte or 0.0),
-        acomptes_valides=_acomptes_valides(db, contrat.salarie_id, mois, annee),
+        acomptes_valides=d.acomptes.get(contrat.salarie_id, 0.0),
     )
     if etab is not None and etab.taux_at is not None:
         requete.taux_at = float(etab.taux_at)
 
     # Absences saisies dans les variables du mois.
-    for a in db.query(Absence).filter(
-        Absence.contrat_id == contrat.id, Absence.annee == str(annee), Absence.mois == mois,
-    ).all():
+    for a in d.absences.get(contrat.id, ()):
         requete.absences.add(
             code=a.code or "", date_debut=_iso(a.date_debut), date_fin=_iso(a.date_fin),
             nbr_heures=float(a.nbr_heure_by_user or 0.0), nbr_jours=float(a.nbr_jour_by_user or 0.0),
@@ -281,29 +355,17 @@ def construire_requete_bulletin(
 
     # Absences de la fiche salarié qui chevauchent le mois : le moteur calcule
     # le chevauchement et écarte les doublons d'une saisie manuelle.
-    debut_mois = date(annee, mois, 1)
-    fin_mois = date(annee, mois, calendar.monthrange(annee, mois)[1])
-    for a in db.query(SalarieAbsence).filter(
-        SalarieAbsence.salarie_id == contrat.salarie_id,
-        SalarieAbsence.date_debut_absence <= fin_mois,
-        SalarieAbsence.date_fin_absence >= debut_mois,
-    ).all():
+    for a in d.absences_rh.get(contrat.salarie_id, ()):
         requete.absences_rh.add(
             type_absence=a.type_absence or "",
             date_debut=_iso(a.date_debut_absence),
             date_fin=_iso(a.date_fin_absence),
         )
 
-    for hs in db.query(HeureSupplementaire).filter(
-        HeureSupplementaire.contrat_id == contrat.id,
-        HeureSupplementaire.annee == str(annee),
-        HeureSupplementaire.mois == mois,
-    ).all():
+    for hs in d.heures_sup.get(contrat.id, ()):
         requete.heures_sup.add(code=hs.code or "", nombre=float(hs.nombre or 0.0))
 
-    for prime in db.query(Prime).filter(
-        Prime.contrat_id == contrat.id, _du_mois_ou_persistant(Prime, mois, annee),
-    ).all():
+    for prime in d.primes.get(contrat.id, ()):
         p = requete.primes.add(code=prime.code or "", montant=float(prime.montant or 0.0))
         if prime.libelle is not None:
             p.libelle = prime.libelle
@@ -312,32 +374,24 @@ def construire_requete_bulletin(
         if prime.taux is not None:
             p.taux = float(prime.taux)
 
-    for option in db.query(Option).filter(
-        Option.contrat_id == contrat.id, _du_mois_ou_persistant(Option, mois, annee),
-    ).all():
+    for option in d.options.get(contrat.id, ()):
         o = requete.options.add(code=option.code or "", valeur_numerique=float(option.valeur_numerique or 0.0))
         if option.libelle is not None:
             o.libelle = option.libelle
 
-    # Avantages en nature : la saisie la plus récente applicable au mois.
-    avantage = db.query(AvantageEnNature).filter(
-        AvantageEnNature.contrat_id == contrat.id,
-        _du_mois_ou_persistant(AvantageEnNature, mois, annee),
-    ).order_by(AvantageEnNature.annee.desc(), AvantageEnNature.mois.desc()).first()
+    avantage = d.avantages.get(contrat.id)
     if avantage is not None:
         requete.avantages_nature.CopyFrom(_avantages_pb(avantage))
 
-    for pret in db.query(PretSalarie).filter(
-        PretSalarie.salarie_id == contrat.salarie_id, PretSalarie.reste_a_rembourser > 0,
-    ).all():
+    for pret in d.prets.get(contrat.salarie_id, ()):
         requete.prets.add(
             id=pret.id, date_deblocage=_iso(pret.date_deblocage),
             montant_mensualite=float(pret.montant_mensualite or 0.0),
             reste_a_rembourser=float(pret.reste_a_rembourser or 0.0),
         )
 
-    stc = db.query(SoldeToutCompte).filter(SoldeToutCompte.contrat_id == contrat.id).first()
-    depart = db.query(DepartSalarie).filter(DepartSalarie.contrat_id == contrat.id).first()
+    stc = d.soldes.get(contrat.id)
+    depart = d.departs.get(contrat.id)
     if stc and depart and depart.date_sortie:
         requete.solde_tout_compte.CopyFrom(pb.SoldeToutCompte(
             date_sortie=depart.date_sortie,
@@ -354,36 +408,6 @@ def construire_requete_bulletin(
 # Persistance
 # ═══════════════════════════════════════════════════════════════════════
 
-def _get_or_create_bulletin(db: Session, contrat_id: int, dossier_id: int, mois: int, annee: int) -> BulletinPaie:
-    """Récupère le bulletin de paie existant ou en crée un nouveau, en réinitialisant ses lignes.
-
-    Un bulletin **validé** (période clôturée) n'est jamais recalculé
-    silencieusement : il doit d'abord être invalidé explicitement, ce qui
-    restaure les remboursements de prêts déjà appliqués.
-    """
-    bulletin = db.query(BulletinPaie).filter(
-        BulletinPaie.contrat_id == contrat_id,
-        BulletinPaie.mois == mois,
-        BulletinPaie.annee == annee,
-    ).first()
-
-    if bulletin:
-        if bulletin.statut == "valide":
-            raise ValueError(
-                f"Le bulletin {mois}/{annee} est validé et ne peut pas être recalculé. "
-                "Invalidez-le d'abord si une correction est nécessaire."
-            )
-        db.query(LigneBulletinPaie).filter(LigneBulletinPaie.bulletin_id == bulletin.id).delete(synchronize_session=False)
-        db.query(VariableBulletin).filter(VariableBulletin.bulletin_id == bulletin.id).delete(synchronize_session=False)
-        db.flush()
-    else:
-        bulletin = BulletinPaie(contrat_id=contrat_id, dossier_id=dossier_id, mois=mois, annee=annee, statut="brouillon")
-        db.add(bulletin)
-        db.commit()
-        db.refresh(bulletin)
-    return bulletin
-
-
 _CHAMPS_LIGNE = ("salaire_base", "base_s", "base_p", "taux_s", "taux_p", "montant_pr", "montant_cs", "montant_cp")
 
 
@@ -395,63 +419,153 @@ def ligne_depuis_pb(ligne, **extra) -> dict:
     return valeurs
 
 
-def _save_bulletin(db: Session, bulletin: BulletinPaie, resultat) -> None:
-    """Persiste les lignes, les totaux et les variables du bulletin."""
-    for ligne in resultat.lignes:
-        db.add(LigneBulletinPaie(
-            bulletin_id=bulletin.id,
-            pret_id=ligne.pret_id if ligne.HasField("pret_id") else None,
-            **ligne_depuis_pb(ligne),
-        ))
+_BULLETIN_VALIDE = (
+    "Le bulletin {mois}/{annee} est validé et ne peut pas être recalculé. "
+    "Invalidez-le d'abord si une correction est nécessaire."
+)
 
-    bulletin.salaire_brut = resultat.salaire_brut
-    bulletin.cotisations_salariales = resultat.cotisations_salariales
-    bulletin.cotisations_patronales = resultat.cotisations_patronales
-    bulletin.net_a_payer = resultat.net_a_payer
-    bulletin.net_imposable = resultat.net_imposable
-    bulletin.statut = "calcule"
-    # La date de paiement marque la mise en paiement : un recalcul ne la déplace pas.
-    if bulletin.date_paiement is None:
-        bulletin.date_paiement = datetime.now()
 
-    db.add(VariableBulletin(bulletin_id=bulletin.id, code="BRUT", libelle="Salaire Brut", valeur=resultat.salaire_brut))
-    db.add(VariableBulletin(bulletin_id=bulletin.id, code="NET_PAYER", libelle="Net à payer", valeur=resultat.net_a_payer))
-    db.add(VariableBulletin(bulletin_id=bulletin.id, code="NET_IMP", libelle="Brut imposable (ITS)", valeur=resultat.net_imposable))
+def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object]]) -> list[BulletinPaie | Exception]:
+    """Enregistre les bulletins calculés d'une période en **une transaction**.
 
+    Les lignes et variables d'un bulletin recalculé sont remplacées. Un bulletin
+    **validé** (période clôturée) n'est jamais recalculé silencieusement : il
+    doit d'abord être invalidé, ce qui restaure les remboursements de prêts.
+    """
+    ids = [contrat.id for contrat, _ in calcules]
+    existants = {b.contrat_id: b for b in db.query(BulletinPaie).filter(
+        BulletinPaie.contrat_id.in_(ids), BulletinPaie.mois == mois, BulletinPaie.annee == annee,
+    )}
+    issues: list[BulletinPaie | Exception] = []
+    a_ecrire: list[tuple[BulletinPaie, object]] = []
+    for contrat, resultat in calcules:
+        bulletin = existants.get(contrat.id)
+        if bulletin is not None and bulletin.statut == "valide":
+            issues.append(ValueError(_BULLETIN_VALIDE.format(mois=mois, annee=annee)))
+            continue
+        if bulletin is None:
+            bulletin = BulletinPaie(contrat_id=contrat.id, dossier_id=contrat.dossier_id, mois=mois, annee=annee)
+            db.add(bulletin)
+            existants[contrat.id] = bulletin
+        issues.append(bulletin)
+        # Un contrat demandé deux fois : le dernier calcul l'emporte.
+        a_ecrire = [(b, r) for b, r in a_ecrire if b is not bulletin] + [(bulletin, resultat)]
+    if not a_ecrire:
+        return issues
+
+    anciens = [b.id for b, _ in a_ecrire if b.id is not None]
+    if anciens:
+        db.query(LigneBulletinPaie).filter(LigneBulletinPaie.bulletin_id.in_(anciens)).delete(synchronize_session=False)
+        db.query(VariableBulletin).filter(VariableBulletin.bulletin_id.in_(anciens)).delete(synchronize_session=False)
+
+    maintenant = datetime.now()
+    for bulletin, resultat in a_ecrire:
+        bulletin.salaire_brut = resultat.salaire_brut
+        bulletin.cotisations_salariales = resultat.cotisations_salariales
+        bulletin.cotisations_patronales = resultat.cotisations_patronales
+        bulletin.net_a_payer = resultat.net_a_payer
+        bulletin.net_imposable = resultat.net_imposable
+        bulletin.statut = "calcule"
+        # La date de paiement marque la mise en paiement : un recalcul ne la déplace pas.
+        if bulletin.date_paiement is None:
+            bulletin.date_paiement = maintenant
+    db.flush()  # identifiants des nouveaux bulletins
+
+    lignes, variables = [], []
+    for bulletin, resultat in a_ecrire:
+        for ligne in resultat.lignes:
+            lignes.append({
+                "bulletin_id": bulletin.id,
+                "pret_id": ligne.pret_id if ligne.HasField("pret_id") else None,
+                **ligne_depuis_pb(ligne),
+            })
+        for code, libelle, valeur in (
+            ("BRUT", "Salaire Brut", resultat.salaire_brut),
+            ("NET_PAYER", "Net à payer", resultat.net_a_payer),
+            ("NET_IMP", "Brut imposable (ITS)", resultat.net_imposable),
+        ):
+            variables.append({"bulletin_id": bulletin.id, "code": code, "libelle": libelle, "valeur": valeur})
+    if lignes:
+        db.execute(insert(LigneBulletinPaie), lignes)
+    db.execute(insert(VariableBulletin), variables)
+    ecrits = [b.id for b, _ in a_ecrire]
     db.commit()
-    db.refresh(bulletin)
+    # Recharge en une requête les bulletins expirés par le commit.
+    db.query(BulletinPaie).filter(BulletinPaie.id.in_(ecrits)).all()
+    return issues
 
 
-def _preparer(db: Session, contrat_id: int, mois: int, annee: int, acompte: float):
-    """Contrôles et requête moteur d'un bulletin (aucune écriture)."""
-    contrat = db.query(Contrat).filter(Contrat.id == contrat_id).first()
-    if not contrat:
-        raise ValueError("Contrat introuvable.")
+def _enregistrer(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object]]) -> list[BulletinPaie | Exception]:
+    """`_ecrire`, puis bulletin par bulletin si l'écriture groupée échoue.
 
-    existant = db.query(BulletinPaie.statut).filter(
-        BulletinPaie.contrat_id == contrat_id, BulletinPaie.mois == mois, BulletinPaie.annee == annee,
-    ).scalar()
-    if existant == "valide":
-        raise ValueError(
-            f"Le bulletin {mois}/{annee} est validé et ne peut pas être recalculé. "
-            "Invalidez-le d'abord si une correction est nécessaire."
+    Une erreur de base sur un bulletin (contrainte, accès concurrent) ne doit
+    pas faire perdre les autres : on isole alors le fautif.
+    """
+    try:
+        return _ecrire(db, mois, annee, calcules)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        if len(calcules) == 1:
+            raise
+        logger.exception("Écriture groupée des bulletins %s/%s impossible : enregistrement un par un", mois, annee)
+    issues: list[BulletinPaie | Exception] = []
+    for un in calcules:
+        try:
+            issues.extend(_ecrire(db, mois, annee, [un]))
+        except Exception as exc:  # noqa: BLE001 - renvoyé à l'appelant
+            db.rollback()
+            logger.exception("Échec de l'enregistrement du bulletin du contrat %s (%s/%s)", un[0].id, mois, annee)
+            issues.append(exc)
+    return issues
+
+
+def _preparer(db: Session, demandes: list[tuple[int, int, int, float]]):
+    """Contrôles et requêtes moteur d'un lot (aucune écriture).
+
+    Renvoie, dans l'ordre des demandes, `(contrat, requête)` ou l'exception
+    qui empêche le calcul (contrat introuvable, bulletin validé).
+    """
+    contrats = _contrats_avec_horaires(db, list({d[0] for d in demandes}))
+    periodes = defaultdict(list)
+    for contrat_id, mois, annee, _ in demandes:
+        if contrat_id in contrats:
+            periodes[(mois, annee)].append(contrats[contrat_id])
+    donnees, valides = {}, set()
+    for (mois, annee), liste in periodes.items():
+        donnees[(mois, annee)] = _DonneesPeriode(db, liste, mois, annee)
+        valides.update(
+            (contrat_id, mois, annee) for (contrat_id,) in db.query(BulletinPaie.contrat_id).filter(
+                BulletinPaie.contrat_id.in_([c.id for c in liste]),
+                BulletinPaie.mois == mois, BulletinPaie.annee == annee, BulletinPaie.statut == "valide",
+            )
         )
-    return contrat, construire_requete_bulletin(db, contrat, mois, annee, acompte)
-
-
-def _enregistrer(db: Session, contrat: Contrat, mois: int, annee: int, resultat) -> BulletinPaie:
-    bulletin = _get_or_create_bulletin(db, contrat.id, contrat.dossier_id, mois, annee)
-    _save_bulletin(db, bulletin, resultat)
-    return bulletin
+    preparees = []
+    for contrat_id, mois, annee, acompte in demandes:
+        contrat = contrats.get(contrat_id)
+        if contrat is None:
+            preparees.append(ValueError("Contrat introuvable."))
+        elif (contrat_id, mois, annee) in valides:
+            preparees.append(ValueError(_BULLETIN_VALIDE.format(mois=mois, annee=annee)))
+        else:
+            preparees.append((contrat, construire_requete_bulletin(
+                db, contrat, mois, annee, acompte, donnees[(mois, annee)],
+            )))
+    return preparees
 
 
 def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: float = 0.0) -> BulletinPaie:
     """Calcule (ou recalcule) le bulletin d'un contrat pour un mois donné."""
-    contrat, requete = _preparer(db, contrat_id, mois, annee, acompte)
+    (preparee,) = _preparer(db, [(contrat_id, mois, annee, acompte)])
+    if isinstance(preparee, Exception):
+        raise preparee
+    contrat, requete = preparee
     # Le moteur est appelé avant toute écriture : s'il est indisponible, la
     # base reste intacte.
     resultat = appeler("CalculerBulletin", requete)
-    return _enregistrer(db, contrat, mois, annee, resultat)
+    (issue,) = _enregistrer(db, mois, annee, [(contrat, resultat)])
+    if isinstance(issue, Exception):
+        raise issue
+    return issue
 
 
 #: Délai accordé au moteur par bulletin d'un lot, en plus du délai de base.
@@ -463,41 +577,45 @@ def calculer_bulletins(
 ) -> list[BulletinPaie | Exception]:
     """Calcule un lot de bulletins `(contrat_id, mois, annee, acompte)`.
 
-    Les requêtes sont préparées ici, puis envoyées en **un seul appel** au
-    moteur, qui calcule chaque bulletin dans une goroutine. Les résultats sont
-    ensuite enregistrés un par un. Le retour suit l'ordre des demandes : le
-    bulletin enregistré, ou l'exception qui l'a empêché (saisie refusée,
-    bulletin validé…), sans interrompre les autres.
+    1. Lecture groupée des données (quelques requêtes pour tout le lot) ;
+    2. **un seul appel** au moteur, qui calcule chaque bulletin dans une
+       goroutine ;
+    3. écriture groupée, une transaction par période.
 
-    Lève `MoteurIndisponible` si le moteur ne répond pas : rien n'est alors
-    écrit en base.
+    Le retour suit l'ordre des demandes : le bulletin enregistré, ou
+    l'exception qui l'a empêché (saisie refusée, bulletin validé…), sans
+    interrompre les autres. Lève `MoteurIndisponible` si le moteur ne répond
+    pas : rien n'est alors écrit en base.
     """
     issues: list[BulletinPaie | Exception | None] = [None] * len(demandes)
-    a_calculer: list[tuple[int, Contrat, int, int]] = []
+    a_calculer: list[tuple[int, Contrat]] = []
     requetes = []
-    for i, (contrat_id, mois, annee, acompte) in enumerate(demandes):
-        try:
-            contrat, requete = _preparer(db, contrat_id, mois, annee, acompte)
-        except ValueError as exc:
-            issues[i] = exc
-            continue
-        a_calculer.append((i, contrat, mois, annee))
-        requetes.append(requete)
+    for i, preparee in enumerate(_preparer(db, demandes)):
+        if isinstance(preparee, Exception):
+            issues[i] = preparee
+        else:
+            a_calculer.append((i, preparee[0]))
+            requetes.append(preparee[1])
+    if not requetes:
+        return issues
 
-    if requetes:
-        reponse = appeler(
-            "CalculerBulletins",
-            pb.CalculerBulletinsRequest(bulletins=requetes),
-            timeout=settings.MOTEUR_PAIE_TIMEOUT + DELAI_PAR_BULLETIN_LOT * len(requetes),
-        )
-        for (i, contrat, mois, annee), res in zip(a_calculer, reponse.resultats):
-            if res.WhichOneof("resultat") == "erreur":
-                issues[i] = ValueError(res.erreur)
-                continue
-            try:
-                issues[i] = _enregistrer(db, contrat, mois, annee, res.bulletin)
-            except Exception as exc:  # noqa: BLE001 - renvoyé à l'appelant
-                db.rollback()
-                logger.exception("Échec de l'enregistrement du bulletin du contrat %s (%s/%s)", contrat.id, mois, annee)
-                issues[i] = exc
+    reponse = appeler(
+        "CalculerBulletins",
+        pb.CalculerBulletinsRequest(bulletins=requetes),
+        timeout=settings.MOTEUR_PAIE_TIMEOUT + DELAI_PAR_BULLETIN_LOT * len(requetes),
+    )
+    periodes: dict[tuple[int, int], list[tuple[int, Contrat, object]]] = defaultdict(list)
+    for (i, contrat), res in zip(a_calculer, reponse.resultats):
+        if res.WhichOneof("resultat") == "erreur":
+            issues[i] = ValueError(res.erreur)
+            continue
+        _, mois, annee, _ = demandes[i]
+        periodes[(mois, annee)].append((i, contrat, res.bulletin))
+    for (mois, annee), elements in periodes.items():
+        try:
+            ecrits = _enregistrer(db, mois, annee, [(c, r) for _, c, r in elements])
+        except Exception as exc:  # noqa: BLE001 - un seul bulletin dans la période
+            ecrits = [exc]
+        for (i, _, _), issue in zip(elements, ecrits):
+            issues[i] = issue
     return issues

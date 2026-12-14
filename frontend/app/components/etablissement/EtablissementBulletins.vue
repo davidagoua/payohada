@@ -55,35 +55,7 @@ const handleCalculateSelected = async () => {
 
   if (!confirm(`Générer les bulletins de paie pour les ${pending.length} salarié(s) sélectionnés en attente ?`)) return
 
-  bulkProcessing.value = true
-  bulkProgress.value = 0
-  bulkTotal.value = pending.length
-
-  let successCount = 0
-  for (let i = 0; i < pending.length; i++) {
-    const cId = pending[i]
-    try {
-      const payload = {
-        contrat_id: cId,
-        mois: Number(selectedMois.value),
-        annee: Number(selectedAnnee.value),
-        acompte: 0.0,
-        commentaire: "Calcul groupé de la sélection"
-      }
-      await post('/bulletins/calculer', payload)
-      successCount++
-    } catch (e) {
-      console.error(`Error calculating for contract ${cId}:`, e)
-    }
-    bulkProgress.value = i + 1
-  }
-
-  bulkProcessing.value = false
-  toast.add({
-    title: 'Génération terminée',
-    description: `${successCount} bulletin(s) de salaire calculé(s) avec succès.`,
-    color: 'success'
-  })
+  await lots.calculer(pending, Number(selectedMois.value), Number(selectedAnnee.value), 'Calcul groupé de la sélection')
   selectedBulletins.value = []
   await fetchBulletins()
 }
@@ -193,41 +165,7 @@ const handleSendEmployeeEmailsSelected = async () => {
 
   if (!confirm(`Envoyer par email les ${generated.length} bulletin(s) sélectionnés aux employés ?`)) return
 
-  bulkProcessing.value = true
-  bulkProgress.value = 0
-  bulkTotal.value = generated.length
-
-  let successCount = 0
-  let errorMessages = []
-
-  for (let i = 0; i < generated.length; i++) {
-    const b = generated[i]
-    try {
-      await post(`/bulletins/${b.id}/envoyer-employe`)
-      successCount++
-    } catch (e) {
-      console.error(`Error sending email to employee for bulletin ${b.id}:`, e)
-      const errorMsg = e.response?._data?.detail || e.message || String(e)
-      errorMessages.push(`${getSalarieName(b.contrat_id)}: ${errorMsg}`)
-    }
-    bulkProgress.value = i + 1
-  }
-
-  bulkProcessing.value = false
-  toast.add({
-    title: 'Envoi d\'emails aux employés terminé',
-    description: `${successCount} email(s) envoyé(s) avec succès.`,
-    color: successCount === generated.length ? 'success' : 'warning'
-  })
-
-  if (errorMessages.length > 0) {
-    toast.add({
-      title: 'Certains emails n\'ont pas pu être envoyés',
-      description: errorMessages.slice(0, 3).join('\n'),
-      color: 'danger'
-    })
-  }
-
+  await lots.envoyer(generated.map(b => b.id), 'employe')
   selectedBulletins.value = []
 }
 
@@ -243,28 +181,7 @@ const handleSendManagerEmailsSelected = async () => {
 
   if (!confirm(`Envoyer par email les ${generated.length} bulletin(s) sélectionnés au gestionnaire de l'entreprise ?`)) return
 
-  bulkProcessing.value = true
-  bulkProgress.value = 0
-  bulkTotal.value = generated.length
-
-  let successCount = 0
-  for (let i = 0; i < generated.length; i++) {
-    const b = generated[i]
-    try {
-      await post(`/bulletins/${b.id}/envoyer-gestionnaire`)
-      successCount++
-    } catch (e) {
-      console.error(`Error sending email to manager for bulletin ${b.id}:`, e)
-    }
-    bulkProgress.value = i + 1
-  }
-
-  bulkProcessing.value = false
-  toast.add({
-    title: 'Envoi d\'emails au gestionnaire terminé',
-    description: `${successCount} email(s) envoyé(s) au gestionnaire avec succès.`,
-    color: 'success'
-  })
+  await lots.envoyer(generated.map(b => b.id), 'gestionnaire')
   selectedBulletins.value = []
 }
 
@@ -278,6 +195,7 @@ const selectedAnnee = ref(new Date().getFullYear())
 const bulkProcessing = ref(false)
 const bulkProgress = ref(0)
 const bulkTotal = ref(0)
+const lots = useLotsBulletins({ enCours: bulkProcessing, progression: bulkProgress, total: bulkTotal })
 
 const fetchBulletins = async () => {
   try {
@@ -372,35 +290,7 @@ const handleCalculateAll = async () => {
 
   if (!confirm(`Générer les bulletins de paie pour les ${pending.length} salarié(s) en attente dans cet établissement ?`)) return
 
-  bulkProcessing.value = true
-  bulkProgress.value = 0
-  bulkTotal.value = pending.length
-
-  let successCount = 0
-  for (let i = 0; i < pending.length; i++) {
-    const c = pending[i]
-    try {
-      const payload = {
-        contrat_id: c.id,
-        mois: Number(selectedMois.value),
-        annee: Number(selectedAnnee.value),
-        acompte: 0.0,
-        commentaire: "Calcul groupé automatique"
-      }
-      await post('/bulletins/calculer', payload)
-      successCount++
-    } catch (e) {
-      console.error(`Error calculating for contract ${c.id}:`, e)
-    }
-    bulkProgress.value = i + 1
-  }
-
-  bulkProcessing.value = false
-  toast.add({
-    title: 'Génération terminée',
-    description: `${successCount} bulletin(s) de salaire calculé(s) avec succès.`,
-    color: 'success'
-  })
+  await lots.calculer(pending.map(c => c.id), Number(selectedMois.value), Number(selectedAnnee.value), 'Calcul groupé automatique')
   await fetchBulletins()
 }
 

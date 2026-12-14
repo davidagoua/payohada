@@ -25,6 +25,9 @@ from app.services import fichiers
 from app.services import imports as service
 from app.services.permissions import get_dossier_or_403, require_staff
 from app.services.security import get_current_user
+from app.schemas.tache import TacheOut
+from app import taches
+from app.taches.traitements import STATUT_EXECUTION
 
 router = APIRouter(prefix="/imports", tags=["Imports de données"])
 logger = logging.getLogger("app.imports")
@@ -226,78 +229,32 @@ async def analyser_fichier(
     )
 
 
-@router.post("/{job_id}/executer", response_model=ImportExecutionOut)
+@router.post("/{job_id}/executer", response_model=TacheOut, status_code=status.HTTP_202_ACCEPTED)
 def executer_import(
     job_id: int,
     payload: ImportExecutionIn,
     db: Session = Depends(get_db),
     current_user: Utilisateur = Depends(get_current_user),
 ):
-    """Exécute l'import des lignes valides, de façon idempotente."""
+    """Lance l'import des lignes valides (tâche de fond), de façon idempotente.
+
+    Le résultat de la tâche reprend celui de l'import : créations, mises à
+    jour, lignes ignorées et erreurs.
+    """
     job = _job_pour_lecture(job_id, current_user, db)
     if job.statut == "termine":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cet import a déjà été exécuté.")
-
-    try:
-        contenu = service.lire_fichier_job(job.fichier_chemin)
-        mapping_override = json.loads(job.mapping or "{}")
-        analyse = service.analyser_contenu(
-            db, job.dossier, job.type_import, job.fichier_nom, contenu, mapping_override,
-        )
-        if analyse.champs_manquants:
-            raise ValueError("Le mapping des colonnes est incomplet : relancez l'analyse.")
-        execution = service.executer_analyse(db, job, analyse, payload.ignorer_erreurs)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
-    except (ProgrammingError, OperationalError):
-        db.rollback()
-        logger.exception("Erreur de schéma/base pendant l'exécution de l'import")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "La base de données ne contient pas encore la table des imports. "
-                "Appliquez les migrations (alembic upgrade head) puis "
-                "redémarrez l'API."
-            ),
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("Échec inattendu de l'import")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"L'import a échoué : {exc}",
-        )
-
-    rapport = service.rapport_json(job)
-    rapport["execution"] = {
-        "crees": execution.crees,
-        "mis_a_jour": execution.mis_a_jour,
-        "ignores": execution.ignores,
-        "erreurs": execution.erreurs[:200],
-        "execute_le": datetime.now(timezone.utc).isoformat(),
-    }
-    job.statut = "termine"
-    job.execute_le = datetime.now(timezone.utc)
-    job.total_lignes = analyse.total_lignes
-    job.lignes_valides = len(analyse.valides)
-    job.lignes_erreurs = len(execution.erreurs) + analyse.lignes_erreurs
-    job.rapport = json.dumps(rapport, ensure_ascii=False)
-    service.supprimer_fichier(job.fichier_chemin)
-    job.fichier_chemin = None
-    db.commit()
-    db.refresh(job)
-
-    return ImportExecutionOut(
-        job=_job_out(job),
-        crees=execution.crees,
-        mis_a_jour=execution.mis_a_jour,
-        ignores=execution.ignores,
-        erreurs=execution.erreurs[:200],
-        message=(
-            f"{execution.crees} création(s), {execution.mis_a_jour} mise(s) à jour, "
-            f"{execution.ignores} ligne(s) ignorée(s)."
-        ),
+    if job.statut == STATUT_EXECUTION:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cet import est déjà en cours d'exécution.")
+    statut_precedent = job.statut
+    job.statut = STATUT_EXECUTION
+    return taches.soumettre(
+        db, type_tache="import", libelle=f"Import « {job.fichier_nom} »",
+        utilisateur_id=current_user.id, dossier_id=job.dossier_id, total=job.lignes_valides or 0,
+        parametres={
+            "job_id": job.id, "ignorer_erreurs": payload.ignorer_erreurs,
+            "statut_precedent": statut_precedent,
+        },
     )
 
 

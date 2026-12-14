@@ -1129,7 +1129,9 @@ class Execution:
     erreurs: list[dict] = field(default_factory=list)
 
 
-def executer_analyse(db: Session, job, analyse: Analyse, ignorer_erreurs: bool = False) -> Execution:
+def executer_analyse(
+    db: Session, job, analyse: Analyse, ignorer_erreurs: bool = False, avancement=None,
+) -> Execution:
     if analyse.champs_manquants:
         raise ValueError("Le mapping des colonnes est incomplet.")
     if analyse.erreurs and not ignorer_erreurs:
@@ -1137,7 +1139,9 @@ def executer_analyse(db: Session, job, analyse: Analyse, ignorer_erreurs: bool =
             "Le fichier contient des erreurs : corrigez-le ou choisissez d'importer uniquement les lignes valides."
         )
     execution = Execution()
-    for donnees in analyse.valides:
+    for numero, donnees in enumerate(analyse.valides, start=1):
+        if avancement is not None:
+            avancement(numero - 1, len(analyse.valides))
         ligne = int(donnees.get("_ligne") or 0)
         try:
             with db.begin_nested():
@@ -1153,6 +1157,41 @@ def executer_analyse(db: Session, job, analyse: Analyse, ignorer_erreurs: bool =
             execution.ignores += 1
     db.commit()
     return execution
+
+
+def executer_job(db: Session, job, ignorer_erreurs: bool = False, avancement=None) -> tuple[Execution, Analyse]:
+    """Relit le fichier du job, le réanalyse puis importe ses lignes valides.
+
+    Le job est ensuite marqué « terminé », son rapport complété et son
+    fichier supprimé. Lève `ValueError` pour un refus (mapping incomplet,
+    erreurs non ignorées).
+    """
+    contenu = lire_fichier_job(job.fichier_chemin)
+    mapping_override = json.loads(job.mapping or "{}")
+    analyse = analyser_contenu(db, job.dossier, job.type_import, job.fichier_nom, contenu, mapping_override)
+    if analyse.champs_manquants:
+        raise ValueError("Le mapping des colonnes est incomplet : relancez l'analyse.")
+    execution = executer_analyse(db, job, analyse, ignorer_erreurs, avancement)
+
+    rapport = rapport_json(job)
+    rapport["execution"] = {
+        "crees": execution.crees,
+        "mis_a_jour": execution.mis_a_jour,
+        "ignores": execution.ignores,
+        "erreurs": execution.erreurs[:200],
+        "execute_le": datetime.now(timezone.utc).isoformat(),
+    }
+    job.statut = "termine"
+    job.execute_le = datetime.now(timezone.utc)
+    job.total_lignes = analyse.total_lignes
+    job.lignes_valides = len(analyse.valides)
+    job.lignes_erreurs = len(execution.erreurs) + analyse.lignes_erreurs
+    job.rapport = json.dumps(rapport, ensure_ascii=False)
+    supprimer_fichier(job.fichier_chemin)
+    job.fichier_chemin = None
+    db.commit()
+    db.refresh(job)
+    return execution, analyse
 
 
 # ─────────────────────────────────────────

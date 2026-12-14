@@ -104,6 +104,9 @@ services:
       S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
       S3_BUCKET: ${S3_BUCKET:-payohada-documents}
+      TACHES_EXECUTION: file
+      # Processus de l'API (uvicorn --workers).
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,6 +122,45 @@ services:
       timeout: 8s
       start_period: 60s
       retries: 4
+
+  # Tâches de fond (calcul de paie en lot, envois d'e-mails, PDF groupés,
+  # imports) : même image que l'API, file d'attente dans PostgreSQL. Pour plus
+  # de débit, augmenter TACHES_PARALLELISME ou dupliquer ce service.
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    profiles: [production]
+    command: ["python", "-m", "app.taches.worker"]
+    env_file:
+      - ./backend/.env
+    # Même configuration que l'API (backendv1).
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-payohada}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-payohada}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      MOTEUR_PAIE_ADDR: moteur-paie:50051
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-payohada-documents}
+      TACHES_EXECUTION: file
+      TACHES_PARALLELISME: ${TACHES_PARALLELISME:-2}
+    depends_on:
+      # L'API applique les migrations avant d'être déclarée saine.
+      backendv1:
+        condition: service_healthy
+      moteur-paie:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    # À l'arrêt, les tâches en cours se terminent (au plus 5 minutes).
+    stop_grace_period: 5m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-vivant') > 120)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   # Sauvegardes chiffrées (rclone crypt) de la base et des fichiers vers un
   # stockage S3 EXTERNE à ce serveur. Chaque nuit à SAUVEGARDE_HEURE, avec

@@ -558,11 +558,12 @@ class ControleAccesTests(unittest.TestCase):
             params={"mois": 6, "annee": 2025},
             headers=auth_headers(self.a["user"]),
         )
-        self.assertEqual(r.status_code, 200, r.text)
-        corps = r.json()
+        self.assertEqual(r.status_code, 202, r.text)
+        corps = r.json()["resultat"]
         self.assertEqual(corps["total_calcules"], 1)
         self.assertEqual(corps["total_erreurs"], 0)
-        self.assertEqual(corps["bulletins"][0]["salaire_brut"], 300000.0)
+        bulletin = self.db.query(M.BulletinPaie).filter(M.BulletinPaie.contrat_id == self.a["contrat"].id).one()
+        self.assertEqual(bulletin.salaire_brut, 300000.0)
 
     def test_calcul_lot_remonte_les_erreurs(self):
         """Régression : les échecs par salarié étaient avalés (HTTP 200 muet)."""
@@ -584,8 +585,8 @@ class ControleAccesTests(unittest.TestCase):
             params={"mois": 6, "annee": 2025},
             headers=auth_headers(self.a["user"]),
         )
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["total_erreurs"], 0)
+        self.assertEqual(r.status_code, 202, r.text)
+        self.assertEqual(r.json()["resultat"]["total_erreurs"], 0)
 
     # ── bulletins ────────────────────────────────────────────────────────
 

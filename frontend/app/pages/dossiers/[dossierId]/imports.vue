@@ -8,7 +8,8 @@
  * valides. Aucune écriture n'a lieu avant l'exécution.
  */
 const route = useRoute()
-const { get, post, fetch: apiFetch } = useApi()
+const { get, fetch: apiFetch } = useApi()
+const { lancer: lancerTache } = useTaches()
 const { jetonValide } = useAuth()
 const toast = useToast()
 const config = useRuntimeConfig()
@@ -24,6 +25,8 @@ const analyse = ref(null)
 const analyseEnCours = ref(false)
 const execution = ref(null)
 const executionEnCours = ref(false)
+/** Avancement de l'import en cours (pourcentage), suivi sur la tâche de fond. */
+const avancementExecution = ref(null)
 const historique = ref([])
 const chargementHistorique = ref(false)
 const mappingSelection = ref({})
@@ -270,11 +273,15 @@ const executerImport = async (ignorerErreurs = false) => {
     if (!confirmation) return
   }
   executionEnCours.value = true
+  avancementExecution.value = null
   erreurExecution.value = ''
   try {
-    execution.value = await post(`/imports/${analyse.value.job.id}/executer`, {
-      ignorer_erreurs: ignorerErreurs
-    })
+    const tache = await lancerTache(
+      `/imports/${analyse.value.job.id}/executer`,
+      { ignorer_erreurs: ignorerErreurs },
+      (t) => { avancementExecution.value = t.total ? Math.round((t.progression / t.total) * 100) : null }
+    )
+    execution.value = tache.resultat
     toast.add({
       title: 'Import exécuté',
       description: execution.value.message,
@@ -283,9 +290,10 @@ const executerImport = async (ignorerErreurs = false) => {
     await chargerHistorique()
   } catch (e) {
     console.error('Exécution de l’import impossible :', e)
-    erreurExecution.value = messageErreur(e)
+    erreurExecution.value = e instanceof TacheEchouee ? e.message : messageErreur(e)
   } finally {
     executionEnCours.value = false
+    avancementExecution.value = null
   }
 }
 
@@ -621,7 +629,12 @@ onMounted(async () => {
         >
           <Icon v-if="executionEnCours" name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
           <Icon v-else name="i-lucide-play" class="w-4 h-4" />
-          Exécuter l'import
+          <template v-if="executionEnCours && avancementExecution !== null">
+            Import en cours ({{ avancementExecution }} %)
+          </template>
+          <template v-else>
+            Exécuter l'import
+          </template>
         </button>
       </div>
     </div>

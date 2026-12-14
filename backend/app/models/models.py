@@ -6,7 +6,7 @@ Architecture : Dossier > Etablissement > Salarié > Contrat > (Bulletins, Absenc
 from sqlalchemy import (
     Column, Integer, String, Boolean, Float, DateTime,
     ForeignKey, Text, Enum, UniqueConstraint, Index, Numeric,
-    Date, Table, LargeBinary
+    Date, Table, LargeBinary, JSON
 )
 from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.sql import func
@@ -1436,6 +1436,45 @@ class ImportJob(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_imports_dossier_date", "dossier_id", "created_at"),
     )
+
+
+# ─────────────────────────────────────────
+#  TÂCHES DE FOND
+# ─────────────────────────────────────────
+
+class Tache(TimestampMixin, Base):
+    """Traitement long exécuté hors de la requête HTTP (calcul de paie en lot,
+    envois d'e-mails, PDF groupés, imports).
+
+    La table sert de file d'attente : un worker réserve la plus ancienne tâche
+    `en_attente` (`FOR UPDATE SKIP LOCKED`), l'exécute en publiant son
+    avancement, puis enregistre son résultat. Créée dans la transaction de la
+    requête, une tâche ne peut pas être perdue.
+    """
+    __tablename__ = "taches"
+    __table_args__ = (Index("ix_taches_file", "statut", "created_at"),)
+
+    id = Column(String(36), primary_key=True)  # UUID : identifiant non devinable
+    type = Column(String(50), nullable=False)
+    libelle = Column(String(255), nullable=False)
+    statut = Column(String(20), nullable=False, default="en_attente")  # en_attente | en_cours | terminee | echouee
+    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id", ondelete="CASCADE"), nullable=False, index=True)
+    dossier_id = Column(Integer, ForeignKey("dossiers.id", ondelete="CASCADE"), nullable=True, index=True)
+    parametres = Column(JSON, nullable=False)
+    progression = Column(Integer, nullable=False, default=0)
+    total = Column(Integer, nullable=False, default=0)
+    message = Column(String(255))
+    resultat = Column(JSON)
+    erreur = Column(Text)
+    #: Fichier produit (clé dans le stockage des cabinets) et son nom de téléchargement.
+    fichier_cle = Column(String(500))
+    fichier_nom = Column(String(255))
+    tentatives = Column(Integer, nullable=False, default=0)
+    debut_le = Column(DateTime(timezone=True))
+    fin_le = Column(DateTime(timezone=True))
+    #: Signe de vie du worker : une tâche en cours sans battement récent est
+    #: considérée comme interrompue (worker arrêté ou tué).
+    battement_le = Column(DateTime(timezone=True))
 
 
 # Commentaires PostgreSQL des tables et colonnes (documentation du schéma).

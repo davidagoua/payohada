@@ -6,23 +6,21 @@ import logging
 from app.database import get_db
 from app.models.models import BulletinPaie, Contrat, Dossier, Utilisateur, Salarie, PretSalarie, Etablissement, PeriodePaie
 from app.schemas.bulletin import (
-    LotPdfRequest,
+    LotPdfRequest, CalculSelectionIn, EnvoiLotIn,
     BulletinPaieOut, BulletinPaieCreate, SimulationInput, SimulationOut,
-    LotCalculOut, ErreurCalculLot
 )
+from app.schemas.tache import TacheOut
 from app.services.security import get_current_user
 from app.services.permissions import (
     ROLE_CABINET, get_dossier_or_403, peut_gerer_dossier, require_staff,
 )
 from app.routers.contrats import check_contrat_ownership
 from app.services.bulletin_cumuls import compute_bulletin_cumuls
-from app.services.bulletin_saari import (
-    AffichageBulletin, generer_pdf_lot_saari, generer_pdf_saari, nom_fichier_bulletin,
-)
-from app.services.payroll import calculate_payslip, calculer_bulletins
+from app.services.bulletin_saari import generer_pdf_saari, nom_fichier_bulletin
+from app.services.envoi_bulletins import EMPLOYE, GESTIONNAIRE, EnvoiImpossible, envoyer_bulletin
+from app.services.payroll import calculate_payslip
 from app.services.simulation_paie import simuler_bulletin
-from app.services.email import send_email
-from app.services.email_templates import email_bulletin_employe, email_bulletin_gestionnaire
+from app import taches
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +108,10 @@ def get_dossier_bulletins(
     return result
 
 
-@router.post("/dossiers/{dossier_id}/bulletins/calculer-lot", response_model=LotCalculOut)
+@router.post(
+    "/dossiers/{dossier_id}/bulletins/calculer-lot",
+    response_model=TacheOut, status_code=status.HTTP_202_ACCEPTED,
+)
 def calculate_dossier_bulletins_lot(
     dossier_id: int,
     mois: int = Query(..., ge=1, le=12),
@@ -119,12 +120,12 @@ def calculate_dossier_bulletins_lot(
     current_user: Utilisateur = Depends(get_current_user)
 ):
     """
-    Calcule ou recalcule en masse tous les bulletins de paie d'un dossier pour
-    la période indiquée, et met à jour le statut de la période.
+    Lance le calcul de tous les bulletins d'un dossier pour la période
+    (tâche de fond) ; la période passe à « calculée » si tout réussit.
 
     Réservé au cabinet propriétaire du dossier (ou à un administrateur) : le
-    calcul de la paie n'est pas une opération client. Les échecs par salarié
-    sont renvoyés dans `erreurs` au lieu d'être avalés.
+    calcul de la paie n'est pas une opération client. Le résultat de la tâche
+    détaille les échecs par salarié.
     """
     dossier = get_dossier_or_403(dossier_id, current_user, db)
     require_staff(current_user)
@@ -140,62 +141,42 @@ def calculate_dossier_bulletins_lot(
             detail="Seul le cabinet propriétaire peut calculer la paie de ce dossier.",
         )
 
-    # Récupérer tous les contrats du dossier
-    contrats = (
-        db.query(Contrat)
+    contrat_ids = [cid for (cid,) in (
+        db.query(Contrat.id)
         .join(Etablissement, Contrat.etablissement_id == Etablissement.id)
         .filter(Etablissement.dossier_id == dossier_id)
-        .all()
+        .order_by(Contrat.id)
+    )]
+    return taches.soumettre(
+        db, type_tache="calcul_paie", libelle=f"Calcul de la paie {mois:02d}/{annee} — {dossier.nom_dossier}",
+        utilisateur_id=current_user.id, dossier_id=dossier.id, total=len(contrat_ids),
+        parametres={"contrat_ids": contrat_ids, "mois": mois, "annee": annee, "periode_dossier_id": dossier.id},
     )
 
-    result_bulletins: List[BulletinPaieOut] = []
-    erreurs: List[ErreurCalculLot] = []
 
-    # Un seul appel au moteur : les bulletins du dossier sont calculés en
-    # parallèle (goroutines), puis enregistrés dans l'ordre des contrats.
-    issues = calculer_bulletins(db, [(c.id, mois, annee, 0.0) for c in contrats])
-    for c, issue in zip(contrats, issues):
-        if isinstance(issue, Exception):
-            salarie = db.query(Salarie).filter(Salarie.id == c.salarie_id).first()
-            logger.warning(
-                "Échec du calcul de paie pour le contrat %s (dossier %s, %s/%s) : %s",
-                c.id, dossier_id, mois, annee, issue,
-            )
-            erreurs.append(
-                ErreurCalculLot(
-                    contrat_id=c.id,
-                    salarie_id=c.salarie_id,
-                    matricule=c.matricule_salarie,
-                    nom_complet=(
-                        f"{salarie.prenom} {salarie.nom}" if salarie else None
-                    ),
-                    message=str(issue) or issue.__class__.__name__,
-                )
-            )
-            continue
-        bout = BulletinPaieOut.model_validate(issue)
-        bout.cumuls = compute_bulletin_cumuls(db, issue)
-        result_bulletins.append(bout)
+@router.post("/bulletins/calculer-selection", response_model=TacheOut, status_code=status.HTTP_202_ACCEPTED)
+def calculer_selection(
+    demande: CalculSelectionIn,
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(get_current_user),
+):
+    """Lance le calcul des bulletins d'une sélection de contrats (tâche de fond).
 
-    # Mettre à jour la période à "calcule" uniquement si au moins un bulletin
-    # a été produit et qu'aucune erreur n'est survenue.
-    if result_bulletins and not erreurs:
-        periode = db.query(PeriodePaie).filter(
-            PeriodePaie.dossier_id == dossier_id,
-            PeriodePaie.annee == str(annee),
-            PeriodePaie.mois == mois
-        ).first()
-        if periode:
-            periode.statut = "calcule"
-            db.commit()
-
-    return LotCalculOut(
-        periode=f"{mois:02d}/{annee}",
-        bulletins=result_bulletins,
-        erreurs=erreurs,
-        total_contrats=len(contrats),
-        total_calcules=len(result_bulletins),
-        total_erreurs=len(erreurs),
+    Mêmes droits que le calcul d'un bulletin, vérifiés pour chaque contrat :
+    la demande entière est refusée si l'un d'eux est hors de portée.
+    """
+    require_staff(current_user)
+    contrat_ids = list(dict.fromkeys(demande.contrat_ids))
+    dossiers = {check_contrat_ownership(cid, current_user.id, db).dossier_id for cid in contrat_ids}
+    return taches.soumettre(
+        db, type_tache="calcul_paie",
+        libelle=f"Calcul de {len(contrat_ids)} bulletin(s) {demande.mois:02d}/{demande.annee}",
+        utilisateur_id=current_user.id, dossier_id=next(iter(dossiers)) if len(dossiers) == 1 else None,
+        total=len(contrat_ids),
+        parametres={
+            "contrat_ids": contrat_ids, "mois": demande.mois, "annee": demande.annee,
+            "commentaire": demande.commentaire,
+        },
     )
 
 
@@ -364,39 +345,6 @@ def delete_bulletin(
     return None
 
 
-def _piece_jointe_bulletin(
-    db: Session,
-    bulletin: BulletinPaie,
-    contrat: Contrat,
-    salarie: Salarie,
-) -> list:
-    """Bulletin au format Sage Saari, prêt à être joint à un email.
-
-    Retourne une liste vide si la génération échoue : l'email part alors sans
-    pièce jointe plutôt que d'échouer entièrement. L'incident est journalisé.
-    """
-    try:
-        cumuls = compute_bulletin_cumuls(db, bulletin)
-        pdf = generer_pdf_saari(
-            bulletin,
-            contrat=contrat,
-            salarie=salarie,
-            etablissement=getattr(contrat, "etablissement", None),
-            dossier=getattr(bulletin, "dossier", None),
-            cumuls=cumuls,
-        )
-        nom = nom_fichier_bulletin(salarie, bulletin)
-        logger.info("Bulletin PDF généré pour l'envoi : %s (%d octets)", nom, len(pdf))
-        return [(nom, pdf, "application/pdf")]
-    except Exception:
-        logger.exception(
-            "Génération du bulletin PDF impossible pour le bulletin %s : "
-            "l'email sera envoyé sans pièce jointe.",
-            getattr(bulletin, "id", "?"),
-        )
-        return []
-
-
 @router.get("/bulletins/{bulletin_id}/pdf")
 def telecharger_bulletin_pdf(
     bulletin_id: int,
@@ -437,60 +385,59 @@ def telecharger_bulletin_pdf(
     )
 
 
-@router.post("/bulletins/pdf-lot")
+def _bulletins_autorises(bulletin_ids: list[int], current_user: Utilisateur, db: Session) -> list[BulletinPaie]:
+    """Chaque bulletin est vérifié : le lot entier est refusé (403/404) si
+    l'un d'eux est hors de portée, plutôt que de produire un résultat partiel."""
+    return [check_bulletin_ownership(bid, current_user.id, db) for bid in dict.fromkeys(bulletin_ids)]
+
+
+@router.post("/bulletins/pdf-lot", response_model=TacheOut, status_code=status.HTTP_202_ACCEPTED)
 def telecharger_bulletins_pdf_lot(
     demande: LotPdfRequest,
     db: Session = Depends(get_db),
     current_user: Utilisateur = Depends(get_current_user),
 ):
-    """Réunit plusieurs bulletins dans un seul PDF, au format Sage Saari.
+    """Lance l'édition de plusieurs bulletins dans un seul PDF (tâche de fond).
 
-    Un bulletin par page. Chaque bulletin est vérifié individuellement : la
-    demande est rejetée si l'un d'eux appartient à un autre cabinet.
+    Un bulletin par page, au format Sage Saari. Le PDF se télécharge ensuite
+    sur `GET /taches/{id}/fichier`.
     """
-    affichage = (
-        AffichageBulletin.depuis(demande.affichage.infos_employeur, demande.affichage.signatures)
-        if demande.affichage
-        else None
-    )
-    elements = []
-    for bulletin_id in demande.bulletin_ids:
-        # check_bulletin_ownership lève 403/404 : le lot entier est refusé
-        # plutôt que de produire un document partiel.
-        bulletin = check_bulletin_ownership(bulletin_id, current_user.id, db)
-        contrat = bulletin.contrat
-        if not contrat or not contrat.salarie:
+    bulletins = _bulletins_autorises(demande.bulletin_ids, current_user, db)
+    for bulletin in bulletins:
+        if not bulletin.contrat or not bulletin.contrat.salarie:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Le bulletin {bulletin_id} n'a pas de contrat ou de salarié associé.",
+                detail=f"Le bulletin {bulletin.id} n'a pas de contrat ou de salarié associé.",
             )
-        elements.append({
-            "bulletin": bulletin,
-            "contrat": contrat,
-            "salarie": contrat.salarie,
-            "etablissement": getattr(contrat, "etablissement", None),
-            "dossier": getattr(bulletin, "dossier", None),
-            "cumuls": compute_bulletin_cumuls(db, bulletin),
-            "affichage": affichage,
-        })
-
-    try:
-        pdf = generer_pdf_lot_saari(elements)
-    except Exception:
-        logger.exception("Génération du PDF groupé impossible (%d bulletins)", len(elements))
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="La génération du PDF groupé a échoué.",
-        )
-
-    logger.info("PDF groupé généré : %d bulletins, %d octets", len(elements), len(pdf))
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": 'inline; filename="bulletins_paie.pdf"',
-            "X-Nombre-Bulletins": str(len(elements)),
+    dossiers = {b.dossier_id for b in bulletins}
+    return taches.soumettre(
+        db, type_tache="pdf_bulletins", libelle=f"PDF de {len(bulletins)} bulletin(s)",
+        utilisateur_id=current_user.id, dossier_id=next(iter(dossiers)) if len(dossiers) == 1 else None,
+        total=len(bulletins),
+        parametres={
+            "bulletin_ids": [b.id for b in bulletins],
+            "affichage": demande.affichage.model_dump() if demande.affichage else None,
         },
+    )
+
+
+@router.post("/bulletins/envoyer-lot", response_model=TacheOut, status_code=status.HTTP_202_ACCEPTED)
+def envoyer_bulletins_lot(
+    demande: EnvoiLotIn,
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(get_current_user),
+):
+    """Lance l'envoi de bulletins par e-mail, aux salariés ou au gestionnaire
+    du dossier (tâche de fond, cabinet uniquement)."""
+    require_staff(current_user)
+    bulletins = _bulletins_autorises(demande.bulletin_ids, current_user, db)
+    dossiers = {b.dossier_id for b in bulletins}
+    cible = "aux salariés" if demande.destinataire == EMPLOYE else "au gestionnaire"
+    return taches.soumettre(
+        db, type_tache="envoi_bulletins", libelle=f"Envoi de {len(bulletins)} bulletin(s) {cible}",
+        utilisateur_id=current_user.id, dossier_id=next(iter(dossiers)) if len(dossiers) == 1 else None,
+        total=len(bulletins),
+        parametres={"bulletin_ids": [b.id for b in bulletins], "destinataire": demande.destinataire},
     )
 
 
@@ -509,6 +456,20 @@ def simulate_bulletin_paie(
         )
 
 
+def _envoyer(bulletin_id: int, destinataire: str, db: Session, current_user: Utilisateur) -> dict:
+    require_staff(current_user)
+    bulletin = check_bulletin_ownership(bulletin_id, current_user.id, db)
+    try:
+        envoi = envoyer_bulletin(db, bulletin, destinataire, current_user)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except EnvoiImpossible as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+    return {"status": "success", **envoi}
+
+
 @router.post("/bulletins/{bulletin_id}/envoyer-employe")
 def send_bulletin_to_employee(
     bulletin_id: int,
@@ -516,47 +477,7 @@ def send_bulletin_to_employee(
     current_user: Utilisateur = Depends(get_current_user),
 ):
     """Envoie le bulletin de paie par email à l'employé (cabinet uniquement)."""
-    require_staff(current_user)
-    bulletin = check_bulletin_ownership(bulletin_id, current_user.id, db)
-    contrat = bulletin.contrat
-    if not contrat:
-        raise HTTPException(status_code=404, detail="Contrat associé introuvable.")
-    salarie = contrat.salarie
-    if not salarie:
-        raise HTTPException(status_code=404, detail="Salarié associé introuvable.")
-    
-    email_dest = salarie.email
-    if not email_dest:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Le salarié {salarie.prenom} {salarie.nom} n'a pas d'adresse email configurée dans sa fiche."
-        )
-    
-    # Le PDF est préparé avant le corps du message afin que celui-ci puisse
-    # annoncer exactement ce qui est joint.
-    pieces_jointes = _piece_jointe_bulletin(db, bulletin, contrat, salarie)
-    subject, html_content = email_bulletin_employe(
-        bulletin, salarie, avec_piece_jointe=bool(pieces_jointes)
-    )
-
-    success, message = send_email(
-        email_dest, subject, html_content, pieces_jointes=pieces_jointes
-    )
-    if not success:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=message,
-        )
-
-    precision = (
-        f" avec le bulletin au format PDF ({pieces_jointes[0][0]})"
-        if pieces_jointes else " (sans pièce jointe : génération du PDF impossible)"
-    )
-    return {
-        "status": "success",
-        "message": f"Bulletin envoyé à l'employé {salarie.prenom} {salarie.nom} ({email_dest}){precision}",
-        "piece_jointe": pieces_jointes[0][0] if pieces_jointes else None,
-    }
+    return _envoyer(bulletin_id, EMPLOYE, db, current_user)
 
 
 @router.post("/bulletins/{bulletin_id}/envoyer-gestionnaire")
@@ -566,46 +487,4 @@ def send_bulletin_to_manager(
     current_user: Utilisateur = Depends(get_current_user)
 ):
     """Envoie le bulletin de paie par email au gestionnaire du dossier (cabinet uniquement)."""
-    require_staff(current_user)
-    bulletin = check_bulletin_ownership(bulletin_id, current_user.id, db)
-    dossier = bulletin.dossier
-    if not dossier:
-        raise HTTPException(status_code=404, detail="Dossier associé introuvable.")
-    contrat = bulletin.contrat
-    if not contrat:
-        raise HTTPException(status_code=404, detail="Contrat associé introuvable.")
-    salarie = contrat.salarie
-    if not salarie:
-        raise HTTPException(status_code=404, detail="Salarié associé introuvable.")
-        
-    email_dest = dossier.adresse_email or current_user.email
-    if not email_dest:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Aucune adresse e-mail n'est configurée pour le dossier ou l'utilisateur connecté."
-        )
-        
-    pieces_jointes = _piece_jointe_bulletin(db, bulletin, contrat, salarie)
-    subject, html_content = email_bulletin_gestionnaire(
-        bulletin, salarie, avec_piece_jointe=bool(pieces_jointes)
-    )
-
-    success, message = send_email(
-        email_dest, subject, html_content, pieces_jointes=pieces_jointes
-    )
-    if not success:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=message,
-        )
-
-    precision = (
-        f" avec le bulletin au format PDF ({pieces_jointes[0][0]})"
-        if pieces_jointes else " (sans pièce jointe : génération du PDF impossible)"
-    )
-    return {
-        "status": "success",
-        "message": f"Bulletin envoyé au gestionnaire du dossier {dossier.nom_dossier} ({email_dest}){precision}",
-        "piece_jointe": pieces_jointes[0][0] if pieces_jointes else None,
-    }
-
+    return _envoyer(bulletin_id, GESTIONNAIRE, db, current_user)

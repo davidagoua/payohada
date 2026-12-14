@@ -27,3 +27,5 @@ xlrd==2.0.2
 # et reste purement Python : WeasyPrint exigerait pango, cairo et harfbuzz,
 # absents de l'image de déploiement.
 xhtml2pdf==0.2.23
+# Assemblage des PDF groupés (tâche de fond) ; déjà requis par xhtml2pdf.
+pypdf==6.20.0

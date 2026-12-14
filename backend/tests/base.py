@@ -3,6 +3,7 @@
 L'environnement est configuré AVANT l'import de l'application, car le moteur
 SQLAlchemy et les paramètres sont instanciés à l'import des modules `app.*`.
 """
+import json
 import os
 import pathlib
 import sys
@@ -18,6 +19,8 @@ TEST_DB_PATH = pathlib.Path(__file__).resolve().parent / "_test_payohada.sqlite3
 #: depuis les modèles (plus rapide, moins fidèle).
 DATABASE_URL_TESTS = os.environ.get("DATABASE_URL_TESTS", "")
 os.environ["DATABASE_URL"] = DATABASE_URL_TESTS or f"sqlite:///{TEST_DB_PATH}"
+# Tâches de fond exécutées dans la requête : la réponse porte déjà leur résultat.
+os.environ["TACHES_EXECUTION"] = "immediate"
 os.environ["JWT_SECRET"] = "secret-de-test-uniquement-pour-la-suite"
 # Sessions et limiteurs en mémoire, sauf si REDIS_URL_TESTS désigne un Redis
 # jetable (la suite le vide entre les tests).
@@ -251,3 +254,25 @@ def make_tenant(db, email_prefix: str = "cabinet"):
         "salarie": salarie,
         "contrat": contrat,
     }
+
+
+class ReponseTache:
+    """Réponse d'une route qui lance une tâche de fond, présentée comme
+    l'ancienne réponse synchrone : 200 et le résultat si la tâche a réussi,
+    400 et son message d'erreur sinon. Toute autre réponse (403, 404, 409…)
+    est transmise telle quelle."""
+
+    def __init__(self, reponse):
+        self.brute = reponse
+        if reponse.status_code == 202:
+            tache = reponse.json()
+            if tache["statut"] == "terminee":
+                self.status_code, self._corps = 200, tache["resultat"]
+            else:
+                self.status_code, self._corps = 400, {"detail": tache["erreur"]}
+        else:
+            self.status_code, self._corps = reponse.status_code, reponse.json()
+        self.text = json.dumps(self._corps, ensure_ascii=False)
+
+    def json(self):
+        return self._corps

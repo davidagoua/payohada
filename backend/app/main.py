@@ -1,7 +1,9 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import IntegrityError
@@ -13,10 +15,9 @@ from app.routers import (
     auth, dossiers, etablissements, salaries, contrats, variables, bulletins,
     constantes, plan_paie, reclamations, secteurs, salaries_hr, departements,
     import_export_excel, calculs_ci, editions, demandes, admin, imports, platform,
-    modes_paiement, declarations_cnps, declarations_annuelles, sante,
+    modes_paiement, declarations_cnps, declarations_annuelles, sante, taches,
 )
-from app.database import Base, engine, SessionLocal
-from app.database_seeder import seed_database
+from app.initialisation import initialiser
 
 logger = logging.getLogger("app")
 
@@ -41,39 +42,18 @@ if not settings.REDIS_URL and not settings.DEBUG:
         "Acceptable pour une instance unique ; les sessions sont perdues au redémarrage."
     )
 
-# Développement avec SQLite : tables créées depuis les modèles. Avec
-# PostgreSQL, le schéma est géré par Alembic (alembic upgrade head, lancé par
-# docker-entrypoint.sh).
-if settings.DATABASE_URL.startswith("sqlite"):
-    Base.metadata.create_all(bind=engine)
+@asynccontextmanager
+async def cycle_de_vie(_app: FastAPI):
+    # En conteneur, l'initialisation est faite une seule fois par
+    # docker-entrypoint.sh (INITIALISATION_AU_DEMARRAGE=false) : pas par
+    # chacun des processus de l'API.
+    if settings.INITIALISATION_AU_DEMARRAGE:
+        await run_in_threadpool(initialiser)
+    yield
 
-# Peuplement des constantes et du plan de paie au démarrage.
-# L'opération est idempotente et n'écrase jamais une valeur administrateur :
-# elle peut donc tourner sans risque en production.
-db = SessionLocal()
-try:
-    seed_database(db)
-except Exception:  # pragma: no cover - le démarrage ne doit pas échouer
-    logger.exception("Échec du peuplement initial des référentiels de paie")
-finally:
-    db.close()
-
-# Cloisonnement : chaque cabinet reçoit un sous-domaine, déduit de son nom,
-# s'il n'en a pas encore (cabinets créés avant la fonctionnalité).
-db = SessionLocal()
-try:
-    from app.services.espaces import attribuer_sous_domaines_manquants
-    attribues = attribuer_sous_domaines_manquants(db)
-    db.commit()
-    if attribues:
-        logger.info("Sous-domaine attribué à %d cabinet(s).", attribues)
-except Exception:  # pragma: no cover - colonne absente avant la migration
-    db.rollback()
-    logger.exception("Attribution des sous-domaines impossible (migrations appliquées ? alembic upgrade head)")
-finally:
-    db.close()
 
 app = FastAPI(
+    lifespan=cycle_de_vie,
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     debug=settings.DEBUG,
@@ -166,6 +146,7 @@ api_router.include_router(modes_paiement.router)
 api_router.include_router(declarations_cnps.router)
 api_router.include_router(declarations_annuelles.router)
 api_router.include_router(sante.router)
+api_router.include_router(taches.router)
 
 app.include_router(api_router)
 

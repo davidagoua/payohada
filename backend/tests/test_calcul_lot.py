@@ -58,16 +58,81 @@ class CalculLotTests(unittest.TestCase):
 
     def test_route_lot(self):
         r = client.post(self._url(), params={"mois": 6, "annee": 2025}, headers=auth_headers(self.t["user"]))
-        self.assertEqual(r.status_code, 200, r.text)
-        corps = r.json()
-        self.assertEqual((corps["total_calcules"], corps["total_erreurs"]), (4, 0))
-        self.assertEqual([b["contrat_id"] for b in corps["bulletins"]], [c.id for c in self.contrats])
+        self.assertEqual(r.status_code, 202, r.text)
+        tache = r.json()
+        self.assertEqual((tache["statut"], tache["progression"], tache["total"]), ("terminee", 4, 4))
+        self.assertEqual((tache["resultat"]["total_calcules"], tache["resultat"]["total_erreurs"]), (4, 0))
+        self.assertEqual(
+            sorted(b.contrat_id for b in self.db.query(M.BulletinPaie)), sorted(c.id for c in self.contrats),
+        )
 
     def test_moteur_indisponible_rien_n_est_ecrit(self):
         with mock.patch.object(payroll, "appeler", side_effect=MoteurIndisponible("arrêté")):
             r = client.post(self._url(), params={"mois": 6, "annee": 2025}, headers=auth_headers(self.t["user"]))
-        self.assertEqual(r.status_code, 503, r.text)
+        self.assertEqual(r.status_code, 202, r.text)
+        self.assertEqual(r.json()["statut"], "echouee")
+        self.assertIn("moteur de paie est indisponible", r.json()["erreur"])
         self.assertEqual(self.db.query(M.BulletinPaie).count(), 0)
+
+    def test_selection_avec_commentaire_et_erreurs_detaillees(self):
+        valide = calculate_payslip(self.db, self.contrats[1].id, 6, 2025)
+        valide.statut = "valide"
+        self.db.commit()
+        r = client.post(
+            f"{API}/bulletins/calculer-selection", headers=auth_headers(self.t["user"]),
+            json={"contrat_ids": [c.id for c in self.contrats], "mois": 6, "annee": 2025, "commentaire": "Lot"},
+        )
+        self.assertEqual(r.status_code, 202, r.text)
+        resultat = r.json()["resultat"]
+        self.assertEqual((resultat["total_calcules"], resultat["total_erreurs"]), (3, 1))
+        erreur = resultat["erreurs"][0]
+        self.assertEqual((erreur["contrat_id"], erreur["matricule"]), (self.contrats[1].id, "L001"))
+        self.assertIn("validé", erreur["message"])
+        commentaires = {b.contrat_id: b.commentaire for b in self.db.query(M.BulletinPaie)}
+        self.assertEqual(commentaires[self.contrats[0].id], "Lot")
+        self.assertIsNone(commentaires[self.contrats[1].id])
+
+    def test_selection_refusee_si_un_contrat_est_hors_de_portee(self):
+        autre = make_tenant(self.db, "lot-autre")
+        r = client.post(
+            f"{API}/bulletins/calculer-selection", headers=auth_headers(self.t["user"]),
+            json={"contrat_ids": [self.contrats[0].id, autre["contrat"].id], "mois": 6, "annee": 2025},
+        )
+        self.assertEqual(r.status_code, 403, r.text)
+        self.assertEqual(self.db.query(M.Tache).count(), 0)
+
+    def test_recalcul_remplace_les_lignes_sans_doublon(self):
+        premiers = calculer_bulletins(self.db, [(c.id, 6, 2025, 0.0) for c in self.contrats])
+        lignes = self.db.query(M.LigneBulletinPaie).count()
+        seconds = calculer_bulletins(self.db, [(c.id, 6, 2025, 0.0) for c in self.contrats])
+        self.assertEqual([b.id for b in premiers], [b.id for b in seconds])
+        self.assertEqual(self.db.query(M.LigneBulletinPaie).count(), lignes)
+        self.assertEqual(self.db.query(M.VariableBulletin).count(), 3 * len(self.contrats))
+
+    def test_plusieurs_periodes_dans_un_lot(self):
+        c = self.contrats[0]
+        issues = calculer_bulletins(self.db, [(c.id, 5, 2025, 0.0), (c.id, 6, 2025, 0.0)])
+        self.assertEqual([(b.mois, b.annee) for b in issues], [(5, 2025), (6, 2025)])
+
+    def test_nombre_de_requetes_independant_du_nombre_de_contrats(self):
+        """Lecture et écriture groupées : pas de requêtes par bulletin."""
+        from sqlalchemy import event
+
+        from tests.base import engine
+
+        def compter(ids):
+            n = {"requetes": 0}
+            ecoute = lambda *a, **k: n.__setitem__("requetes", n["requetes"] + 1)  # noqa: E731
+            event.listen(engine, "before_cursor_execute", ecoute)
+            try:
+                calculer_bulletins(self.db, [(cid, 6, 2025, 0.0) for cid in ids])
+            finally:
+                event.remove(engine, "before_cursor_execute", ecoute)
+            return n["requetes"]
+
+        tous = [c.id for c in self.contrats]
+        compter(tous)  # premier calcul : création des bulletins
+        self.assertEqual(compter(tous[:1]), compter(tous))
 
 
 if __name__ == "__main__":
