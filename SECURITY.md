@@ -174,7 +174,7 @@ remboursements de prêts appliqués lors de la validation, ce qui rend le cycle
 | Sujet | Mesure |
 |---|---|
 | CORS | Origines explicites via `CORS_ORIGINS` (plus de `*` avec credentials). |
-| Pièces jointes | Extensions en liste blanche, taille maximale (10 Mo), nom généré côté serveur, téléchargement via `GET /api/v1/salaries/documents/{fichier}` avec contrôle de portée. Le montage statique public `/uploads` a été supprimé. |
+| Pièces jointes | Extensions en liste blanche, taille maximale (10 Mo), nom généré côté serveur, téléchargement via `GET /api/v1/salaries/documents/{fichier}` avec contrôle de portée. Le montage statique public `/uploads` a été supprimé. Les fichiers sont dans RustFS (bucket privé, réseau interne, clés détenues par l'API seule), rangés par cabinet. |
 | Erreurs | Message générique côté client, trace complète côté serveur. |
 | Journalisation | La chaîne `DATABASE_URL` n'est plus imprimée (identifiants masqués). |
 | En-têtes HTTP | CSP de `nuxt-security` construite à partir des seules variables configurées. |

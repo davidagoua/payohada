@@ -26,6 +26,16 @@ os.environ["MAX_UPLOAD_SIZE_BYTES"] = "2048"
 os.environ["ALLOWED_UPLOAD_EXTENSIONS"] = ".pdf,.txt"
 # Le fichier .env du dépôt ne doit pas influencer les tests.
 os.environ["SMTP_HOST"] = ""
+# Fichiers des cabinets : dossier jetable, ou un RustFS/S3 de test si
+# S3_ENDPOINT_TESTS est renseigné (bucket dédié, vidé par les tests).
+import tempfile  # noqa: E402
+
+os.environ["STOCKAGE_DOSSIER_LOCAL"] = tempfile.mkdtemp(prefix="payohada-fichiers-")
+os.environ["S3_ENDPOINT"] = os.environ.get("S3_ENDPOINT_TESTS", "")
+if os.environ["S3_ENDPOINT"]:
+    os.environ["S3_ACCESS_KEY"] = os.environ["S3_ACCESS_KEY_TESTS"]
+    os.environ["S3_SECRET_KEY"] = os.environ["S3_SECRET_KEY_TESTS"]
+    os.environ["S3_BUCKET"] = os.environ.get("S3_BUCKET_TESTS", "payohada-tests")
 
 # Moteur de paie (sidecar Go) : démarré une fois pour toute la suite.
 from tests._moteur import demarrer_moteur  # noqa: E402

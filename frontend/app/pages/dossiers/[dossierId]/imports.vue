@@ -339,9 +339,9 @@ onMounted(async () => {
           (<span class="font-mono">python apply_migrations.py</span>) puis redémarrez l'API.
         </p>
         <p v-if="!diagnostic.ecriture_possible">
-          Le dossier d'imports n'est pas accessible en écriture :
+          Le stockage des fichiers n'est pas accessible en écriture :
           <span class="font-mono">{{ diagnostic.dossier_imports }}</span>.
-          Vérifiez les droits du volume monté sur le conteneur backend.
+          Vérifiez que le service RustFS est démarré et que les clés S3 de l'API sont correctes.
         </p>
       </div>
     </div>

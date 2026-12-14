@@ -16,6 +16,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import re
 import unicodedata
 import uuid
@@ -29,6 +30,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
+from app.services import fichiers
+
 from app.models.models import (
     Contrat,
     Dossier,
@@ -39,9 +42,10 @@ from app.models.models import (
     VariableRepriseDossier,
 )
 
+logger = logging.getLogger(__name__)
+
 MAX_IMPORT_BYTES = 25 * 1024 * 1024
 EXTENSIONS_AUTORISEES = {".xlsx", ".xlsm", ".csv"}
-DOSSIER_IMPORTS = Path("uploads") / "imports"
 
 #: Codes de cumuls de reprise acceptés par le moteur de paie
 #: (voir `reprise_map` dans `services/bulletin_cumuls.py`).
@@ -1211,37 +1215,37 @@ def generer_modele(type_import: str) -> bytes:
 #  Stockage du fichier
 # ─────────────────────────────────────────
 
-def enregistrer_fichier(nom_fichier: str, contenu: bytes) -> str:
+def enregistrer_fichier(nom_fichier: str, contenu: bytes, cabinet_id: int) -> str:
+    """Dépose le fichier d'import dans le stockage du cabinet ; renvoie sa clé."""
+    nom_securise = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(nom_fichier).name)[:120].lstrip(".") or "import"
+    cle = fichiers.cle_cabinet(cabinet_id, "imports", f"{uuid.uuid4().hex}_{nom_securise}")
     try:
-        DOSSIER_IMPORTS.mkdir(parents=True, exist_ok=True)
-        nom_securise = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(nom_fichier).name)[:120] or "import"
-        chemin = DOSSIER_IMPORTS / f"{uuid.uuid4().hex}_{nom_securise}"
-        chemin.write_bytes(contenu)
-        return str(chemin)
-    except OSError as exc:
+        fichiers.stockage().deposer(cle, contenu)
+    except fichiers.StockageFichiersIndisponible as exc:
         raise RuntimeError(
-            "Impossible d'enregistrer le fichier sur le serveur. "
-            "Vérifiez les droits d'écriture du dossier d'imports (uploads/imports) "
-            "ou montez un volume dédié."
+            "Impossible d'enregistrer le fichier : le stockage des documents est indisponible."
         ) from exc
+    return cle
 
 
-def lire_fichier_job(chemin: Optional[str]) -> bytes:
-    if not chemin:
+def lire_fichier_job(cle: Optional[str]) -> bytes:
+    if not cle:
         raise ValueError("Fichier d'import introuvable.")
-    path = Path(chemin)
-    if not path.exists() or not path.is_file():
-        raise ValueError("Fichier d'import introuvable.")
-    return path.read_bytes()
+    try:
+        return fichiers.stockage().lire(cle)
+    except (fichiers.FichierIntrouvable, ValueError) as exc:
+        raise ValueError("Fichier d'import introuvable.") from exc
+    except fichiers.StockageFichiersIndisponible as exc:
+        raise RuntimeError("Le stockage des documents est indisponible.") from exc
 
 
-def supprimer_fichier(chemin: Optional[str]) -> None:
-    if not chemin:
+def supprimer_fichier(cle: Optional[str]) -> None:
+    if not cle:
         return
     try:
-        Path(chemin).unlink(missing_ok=True)
-    except OSError:
-        pass
+        fichiers.stockage().supprimer(cle)
+    except (fichiers.StockageFichiersIndisponible, ValueError) as exc:
+        logger.warning("Suppression du fichier d'import %s impossible : %s", cle, exc)
 
 
 def rapport_json(job) -> dict:

@@ -105,6 +105,17 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 Mo
     ALLOWED_UPLOAD_EXTENSIONS: str = ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"
 
+    # Stockage des fichiers (pièces jointes RH, fichiers d'import).
+    #: Point d'accès S3 (RustFS en production, ex. http://rustfs:9000).
+    #: Vide : fichiers écrits sur disque dans STOCKAGE_DOSSIER_LOCAL
+    #: (développement, tests).
+    S3_ENDPOINT: str = ""
+    S3_ACCESS_KEY: Optional[str] = None
+    S3_SECRET_KEY: Optional[str] = None
+    S3_BUCKET: str = "payohada-documents"
+    S3_REGION: str = "us-east-1"
+    STOCKAGE_DOSSIER_LOCAL: str = "uploads"
+
     # SMTP Configuration
     SMTP_HOST: str = ""
     SMTP_PORT: int = 1025

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
@@ -12,6 +12,7 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.models import Dossier, ImportJob, Utilisateur
 from app.schemas.imports import (
@@ -20,6 +21,7 @@ from app.schemas.imports import (
     ImportExecutionOut,
     ImportJobOut,
 )
+from app.services import fichiers
 from app.services import imports as service
 from app.services.permissions import get_dossier_or_403, require_staff
 from app.services.security import get_current_user
@@ -104,27 +106,27 @@ def diagnostic_imports(
 ):
     """Vérifie l'état du module (table, dossier d'écriture) sans exposer de données.
 
-    Utile en production pour distinguer une migration manquante d'un problème
-    de droits sur le volume d'uploads.
+    Utile en production pour distinguer une migration manquante d'un stockage
+    des fichiers (RustFS) injoignable ou mal configuré.
     """
     require_staff(current_user)
     try:
         table_imports = inspect(db.get_bind()).has_table("imports")
     except Exception:  # noqa: BLE001
         table_imports = False
-    dossier = service.DOSSIER_IMPORTS.resolve()
+    # Sonde d'écriture dans le stockage des fichiers (RustFS en production).
     ecriture = False
+    sonde = f"diagnostic/{uuid.uuid4().hex}"
     try:
-        dossier.mkdir(parents=True, exist_ok=True)
-        sonde = dossier / ".ecriture"
-        sonde.write_text("ok")
-        sonde.unlink(missing_ok=True)
+        stockage = fichiers.stockage()
+        stockage.deposer(sonde, b"ok", "text/plain")
+        stockage.supprimer(sonde)
         ecriture = True
-    except OSError:
-        ecriture = False
+    except Exception:  # noqa: BLE001 - le diagnostic ne doit pas échouer
+        logger.exception("Stockage des fichiers inaccessible")
     return {
         "table_imports": table_imports,
-        "dossier_imports": str(dossier),
+        "dossier_imports": settings.S3_ENDPOINT or settings.STOCKAGE_DOSSIER_LOCAL,
         "ecriture_possible": ecriture,
         "taille_max_mo": service.MAX_IMPORT_BYTES // (1024 * 1024),
     }
@@ -166,7 +168,7 @@ async def analyser_fichier(
     chemin = None
     try:
         service.verifier_fichier(fichier.filename or "", len(contenu))
-        chemin = service.enregistrer_fichier(fichier.filename or "import.xlsx", contenu)
+        chemin = service.enregistrer_fichier(fichier.filename or "import.xlsx", contenu, dossier.utilisateur_id)
         analyse = service.analyser_contenu(
             db, dossier, type_import, fichier.filename or "", contenu,
             _lire_mapping_override(mapping),
@@ -247,6 +249,8 @@ def executer_import(
         execution = service.executer_analyse(db, job, analyse, payload.ignorer_erreurs)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     except (ProgrammingError, OperationalError):
         db.rollback()
         logger.exception("Erreur de schéma/base pendant l'exécution de l'import")

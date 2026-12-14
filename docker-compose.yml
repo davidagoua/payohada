@@ -1,7 +1,8 @@
-# Pile PayOHADA complète : Postgres + Redis + moteur de paie (Go, gRPC) +
+# Pile PayOHADA complète : Postgres + Redis + RustFS + moteur de paie (Go, gRPC) +
 # API FastAPI + Caddy (frontend statique et proxy /api).
 #
-#   cp .env.example .env    # puis renseigner au minimum JWT_SECRET et POSTGRES_PASSWORD
+#   cp .env.example .env    # puis renseigner au minimum JWT_SECRET, POSTGRES_PASSWORD
+#                           # et RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY
 #   docker compose up -d --build
 #   → http://localhost:8080
 #
@@ -14,6 +15,10 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql://${POSTGRES_USER:-payohada}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@postgres:5432/${POSTGRES_DB:-payohada}
   REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
   MOTEUR_PAIE_ADDR: moteur-paie:50051
+  S3_ENDPOINT: http://rustfs:9000
+  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY requis}
+  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY requis}
+  S3_BUCKET: ${S3_BUCKET:-payohada-documents}
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
   REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
@@ -75,6 +80,34 @@ services:
     expose:
       - "50051"
 
+  # Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports).
+  # Un seul bucket, un préfixe par cabinet (cabinets/<id>/…). Réseau interne
+  # uniquement : seule l'API détient les clés. La console d'administration
+  # écoute sur 9001 ; pour l'ouvrir, attribuer un domaine à ce port dans
+  # Coolify (accès protégé par les mêmes clés).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY requis}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY requis}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    volumes:
+      - rustfs-data:/data
+    expose:
+      - "9000"
+    # Console d'administration sur http://localhost:9001 (développement).
+    ports:
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
   backend:
     build:
       context: ./backend
@@ -88,6 +121,8 @@ services:
       redis:
         condition: service_healthy
       moteur-paie:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
 
   caddy:
@@ -110,3 +145,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  rustfs-data:

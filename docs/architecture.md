@@ -16,6 +16,7 @@ navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRP
 | `moteur-paie` | Calcul de paie en Go, appelé en gRPC. Ne lit ni n'écrit la base | `moteur-paie/Dockerfile` |
 | `postgres` | Base de données (schéma : `backend/schema.sql`) | `postgres:17-alpine` |
 | `redis` | Jetons de rafraîchissement, révocations, compteurs anti brute-force | `redis:7-alpine` |
+| `rustfs` | Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports) | `rustfs/rustfs:1.0.7` |
 
 ## Moteur de paie (`moteur-paie/`)
 
@@ -69,6 +70,34 @@ en `float64` pour empêcher la fusion FMA sur arm64, sommes naïves comme
 `sum()` en Python 3.11. La parité a été vérifiée sur 1 000 scénarios aléatoires
 par famille de calcul lors de la migration.
 
+## Fichiers des cabinets (`rustfs`)
+
+Un seul bucket (`S3_BUCKET`, défaut `payohada-documents`), créé par l'API au
+premier usage. Chaque fichier est rangé sous le préfixe de son cabinet
+(l'identifiant du compte propriétaire) :
+
+| Clé | Contenu |
+|---|---|
+| `cabinets/<cabinet>/salaries/<salarié>/<salarié>_<uuid>.<ext>` | Pièces jointes RH |
+| `cabinets/<cabinet>/imports/<uuid>_<nom>` | Fichiers d'import, le temps de l'analyse et de l'exécution |
+
+- Le bucket est **privé** et RustFS n'est pas publié : l'API détient seule les
+  clés et applique son contrôle de portée avant de servir un fichier
+  (`GET /api/v1/salaries/documents/{nom}`). Le préfixe par cabinet sert à
+  l'exploitation (volume, export ou purge d'un cabinet).
+- Les URL enregistrées en base ne contiennent pas la clé : changer de stockage
+  ne demande aucune migration de données.
+- Sans `S3_ENDPOINT` (développement, tests), les mêmes clés sont écrites sur
+  disque dans `STOCKAGE_DOSSIER_LOCAL`.
+- Les logos des entreprises restent en base (`dossiers.logo`, 1 Mo au plus).
+- Reprise des fichiers écrits sur disque avant RustFS :
+  `python migrer_fichiers.py --dry-run`, puis sans `--dry-run`.
+
+**Coolify.** Renseigner `RUSTFS_ACCESS_KEY` et `RUSTFS_SECRET_KEY` (l'API les
+reçoit en `S3_ACCESS_KEY` / `S3_SECRET_KEY`). Les données sont dans le volume
+`rustfs-data`, à inclure dans les sauvegardes. Pour ouvrir la console RustFS,
+attribuer un domaine au port 9001 du service `rustfs`.
+
 ## Authentification
 
 - **Jeton d'accès** : JWT HS256 signé par l'API (`JWT_SECRET`), 15 minutes, porte
@@ -106,6 +135,9 @@ Les tests backend compilent et démarrent eux-mêmes le moteur :
 cd backend && .venv/bin/python -m unittest discover -s tests -t .
 # Contre un vrai Redis :
 REDIS_URL_TESTS=redis://localhost:6379/15 .venv/bin/python -m unittest discover -s tests -t .
+# Contre un vrai RustFS (bucket payohada-tests) :
+S3_ENDPOINT_TESTS=http://localhost:9000 S3_ACCESS_KEY_TESTS=… S3_SECRET_KEY_TESTS=… \
+  .venv/bin/python -m unittest discover -s tests -t .
 cd moteur-paie && go test ./...
 ```
 

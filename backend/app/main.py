@@ -169,11 +169,9 @@ app.include_router(api_router)
 # NOTE : le routeur d'authentification n'est plus monté une seconde fois à la
 # racine (« /auth/... ») : cela dupliquait inutilement la surface d'API.
 
-os.makedirs("uploads", exist_ok=True)
-
-# Le dossier `uploads` n'est plus servi en statique : les pièces jointes RH
-# sont accessibles via GET /api/v1/salaries/documents/{filename}, qui applique
-# le contrôle de portée.
+# Les fichiers des cabinets (pièces jointes RH, imports) sont dans le stockage
+# objet (RustFS, voir app/services/fichiers.py) et servis uniquement par
+# GET /api/v1/salaries/documents/{filename}, qui applique le contrôle de portée.
 
 # Documentation statique optionnelle (présente uniquement si le dossier existe)
 _frontend_dir = "./frontend"

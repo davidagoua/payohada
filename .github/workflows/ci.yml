@@ -30,7 +30,7 @@ jobs:
         run: go test -race ./...
 
   backend:
-    name: Tests backend (API + moteur gRPC + Redis)
+    name: Tests backend (API + moteur gRPC + Redis + RustFS)
     runs-on: ubuntu-latest
     services:
       redis:
@@ -38,6 +38,14 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        ports: ["9000:9000"]
+        env:
+          RUSTFS_ACCESS_KEY: ci-acces
+          RUSTFS_SECRET_KEY: ci-secret-uniquement
+        options: >-
+          --health-cmd "curl -fsS http://localhost:9000/health" --health-interval 5s --health-timeout 3s --health-retries 20
     defaults:
       run:
         working-directory: backend
@@ -71,6 +79,10 @@ jobs:
           JWT_SECRET: secret-de-ci-uniquement
           # Sessions et limiteurs sur un vrai Redis (vidé entre les tests).
           REDIS_URL_TESTS: redis://localhost:6379/15
+          # Fichiers des cabinets sur un vrai RustFS (bucket payohada-tests).
+          S3_ENDPOINT_TESTS: http://localhost:9000
+          S3_ACCESS_KEY_TESTS: ci-acces
+          S3_SECRET_KEY_TESTS: ci-secret-uniquement
         run: python -m unittest discover -s tests -t . -v
 
   frontend:

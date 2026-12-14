@@ -297,7 +297,7 @@ Propriétés de sécurité :
 
 ### Pièces jointes RH
 - `POST /api/v1/salaries/{id}/upload-document` : Téléversement (extensions en liste blanche, 10 Mo maximum, nom de fichier généré côté serveur).
-- `GET /api/v1/salaries/documents/{fichier}` : Téléchargement **authentifié et contrôlé** (le dossier `/uploads` n'est plus exposé publiquement).
+- `GET /api/v1/salaries/documents/{fichier}` : Téléchargement **authentifié et contrôlé** (le dossier `/uploads` n'est plus exposé publiquement ; les fichiers sont dans le stockage objet RustFS, sous le préfixe du cabinet).
 
 ### Accès des salariés (`/api/v1/salaries/{id}`)
 - `POST /api/v1/etablissements/{id}/salaries` et `PUT /api/v1/salaries/{id}` : la fiche porte l'email personnel. Dès qu'un compte d'accès est créé (création de la fiche avec email, ou email ajouté plus tard), ses identifiants partent par email. La réponse expose `acces_email_envoye` / `acces_email_message` et, à la création du compte seulement, `mot_de_passe_initial` — pour le cas où l'envoi échoue.
@@ -595,8 +595,9 @@ quelle sur le serveur : le navigateur appellerait le poste de l'utilisateur.
 `app/utils/apiBase.ts` bascule désormais automatiquement sur `/api/v1` de
 l'origine courante lorsque la build contient une valeur `localhost` et que la
 page n'est pas servie depuis localhost.
-Si `ecriture_possible` est faux, montez un volume inscriptible sur
-`/app/uploads/imports` (ou ajustez les droits du conteneur backend). Si un proxy
+Si `ecriture_possible` est faux, le stockage des fichiers (RustFS) est
+injoignable ou refuse les clés : vérifiez le service `rustfs` et les variables
+`RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` (voir `docs/architecture.md`). Si un proxy
 amont (Traefik, nginx, Cloudflare) limite la taille des requêtes, autorisez au
 moins **30 Mo** pour les imports (le module accepte 25 Mo).
 

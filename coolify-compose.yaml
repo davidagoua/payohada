@@ -1,5 +1,5 @@
-# Production (Coolify) : Postgres + Redis + moteur de paie (Go, gRPC) + API
-# FastAPI + Caddy. Remplace la pile Supabase auto-hébergée (studio, kong,
+# Production (Coolify) : Postgres + Redis + RustFS (fichiers) + moteur de paie
+# (Go, gRPC) + API FastAPI + Caddy. Remplace la pile Supabase auto-hébergée (studio, kong,
 # gotrue, postgrest, realtime, storage…), dont l'application n'utilise plus
 # rien.
 #
@@ -7,7 +7,7 @@
 #
 # Migration depuis l'ancienne pile : voir docs/migration-supabase.md.
 #
-# Seul Caddy est publié. Postgres, Redis et le moteur restent sur le réseau
+# Seul Caddy est publié. Postgres, Redis, RustFS et le moteur restent sur le réseau
 # interne ; le moteur de paie n'a ni authentification ni TLS.
 name: payohada
 
@@ -56,6 +56,33 @@ services:
     expose:
       - "50051"
 
+  # Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports).
+  # Un seul bucket, un préfixe par cabinet (cabinets/<id>/…). Réseau interne
+  # uniquement : seule l'API détient les clés. La console d'administration
+  # écoute sur 9001 ; pour l'ouvrir, attribuer un domaine à ce port dans
+  # Coolify (accès protégé par les mêmes clés).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    profiles: [production]
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY requis}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY requis}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    volumes:
+      - rustfs-data:/data
+    expose:
+      - "9000"
+      - "9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
   backendv1:
     build:
       context: ./backend
@@ -74,12 +101,18 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-payohada}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-payohada}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MOTEUR_PAIE_ADDR: moteur-paie:50051
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-payohada-documents}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       moteur-paie:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
 
   # Le frontend est reconstruit à chaque déploiement (frontend/Dockerfile) :
@@ -105,3 +138,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  rustfs-data:

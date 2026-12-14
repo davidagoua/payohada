@@ -1,19 +1,20 @@
+import mimetypes
 import os
-import shutil
 import uuid
 import logging
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from typing import List
 
 from app.config import settings
+from app.services import fichiers
 from app.database import get_db
 from app.models.models import (
     Utilisateur, EntretienEvaluation, VisiteMedicale, SuiviFormation,
     SalarieAbsence, PretSalarie, SalarieContratInfo, SalarieService,
-    ArchivageDocument, Contrat, BulletinPaie
+    ArchivageDocument, Contrat, BulletinPaie, Dossier, Etablissement, Salarie,
 )
 from app.schemas.salarie_hr import (
     EntretienEvaluationCreate, EntretienEvaluationUpdate, EntretienEvaluationOut,
@@ -36,8 +37,28 @@ from app.services.permissions import require_staff
 
 router = APIRouter(prefix="/salaries", tags=["Salariés RH"])
 
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+def _cle_document(db: Session, salarie_id: int, filename: str) -> str:
+    """Clé de stockage d'une pièce jointe : sous le préfixe du cabinet du salarié."""
+    cabinet_id = (
+        db.query(Dossier.utilisateur_id)
+        .join(Etablissement, Etablissement.dossier_id == Dossier.id)
+        .join(Salarie, Salarie.etablissement_id == Etablissement.id)
+        .filter(Salarie.id == salarie_id)
+        .scalar()
+    )
+    if cabinet_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Salarié introuvable.")
+    return fichiers.cle_cabinet(cabinet_id, "salaries", str(salarie_id), filename)
+
+
+def _nom_document(url_ou_nom: str | None) -> str | None:
+    """Nom de fichier d'une pièce jointe depuis l'URL stockée en base."""
+    if not url_ou_nom:
+        return None
+    nom = url_ou_nom.rstrip("/").rsplit("/", 1)[-1]
+    return nom if nom and not nom.startswith(".") else None
 
 
 # ─────────────────────────────────────────
@@ -105,10 +126,14 @@ async def upload_document(
     check_salarie_ownership(salarie_id, current_user.id, db)
     ext = _validate_upload(file)
     unique_filename = f"{salarie_id}_{uuid.uuid4().hex}{ext}"
-    file_path = os.path.join(UPLOAD_DIR, unique_filename)
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    contenu = file.file.read()
+    try:
+        fichiers.stockage().deposer(
+            _cle_document(db, salarie_id, unique_filename), contenu,
+            file.content_type or mimetypes.guess_type(unique_filename)[0] or "application/octet-stream",
+        )
+    except fichiers.StockageFichiersIndisponible as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
 
     # Le fichier n'est plus exposé publiquement : il est servi par
     # l'endpoint authentifié ci-dessous.
@@ -140,11 +165,18 @@ def download_document(
 
     check_salarie_ownership(salarie_id, current_user.id, db)
 
-    file_path = os.path.join(UPLOAD_DIR, filename)
-    if not os.path.isfile(file_path):
+    try:
+        contenu = fichiers.stockage().lire(_cle_document(db, salarie_id, filename))
+    except fichiers.FichierIntrouvable:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document introuvable.")
+    except fichiers.StockageFichiersIndisponible as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
 
-    return FileResponse(file_path, filename=filename)
+    return Response(
+        content=contenu,
+        media_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ─────────────────────────────────────────
@@ -725,16 +757,15 @@ def delete_archivage(
         raise HTTPException(status_code=404, detail="Document archivé introuvable.")
     require_staff(current_user)
     check_salarie_ownership(db_item.salarie_id, current_user.id, db)
-    # Optional: Delete actual file from disk if we want to clean up
-    if db_item.fichier_joint:
+    nom = _nom_document(db_item.fichier_joint)
+    if nom and nom.startswith(f"{db_item.salarie_id}_"):
         try:
-            filename = db_item.fichier_joint.split("/uploads/")[-1]
-            filepath = os.path.join(UPLOAD_DIR, filename)
-            if os.path.exists(filepath):
-                os.remove(filepath)
-        except Exception as e:
-            print("Error deleting document file:", e)
-            
+            fichiers.stockage().supprimer(_cle_document(db, db_item.salarie_id, nom))
+        except (fichiers.StockageFichiersIndisponible, ValueError, HTTPException) as e:
+            # Le document reste supprimé en base ; le fichier orphelin sera
+            # signalé par le script de reprise.
+            logger.warning("Suppression du fichier %s impossible : %s", nom, e)
+
     db.delete(db_item)
     db.commit()
     return None
