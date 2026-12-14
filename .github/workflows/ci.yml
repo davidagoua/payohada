@@ -30,7 +30,7 @@ jobs:
         run: go test -race ./...
 
   backend:
-    name: Tests backend (API + PostgreSQL + moteur gRPC + Redis + RustFS)
+    name: Tests backend (API + PostgreSQL + moteur gRPC + Redis + S3)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -47,6 +47,8 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      # En production, le stockage S3 est le RustFS mutualisé de la Console ;
+      # ce RustFS jetable sert seulement à tester le chemin S3 de l'API.
       rustfs:
         image: rustfs/rustfs:1.0.7
         ports: ["9000:9000"]
@@ -90,7 +92,7 @@ jobs:
           DATABASE_URL_TESTS: postgresql://payohada:ci-uniquement@localhost:5432/payohada_tests
           # Sessions et limiteurs sur un vrai Redis (vidé entre les tests).
           REDIS_URL_TESTS: redis://localhost:6379/15
-          # Fichiers des cabinets sur un vrai RustFS (bucket payohada-tests).
+          # Fichiers des cabinets sur un vrai S3 (bucket payohada-tests).
           S3_ENDPOINT_TESTS: http://localhost:9000
           S3_ACCESS_KEY_TESTS: ci-acces
           S3_SECRET_KEY_TESTS: ci-secret-uniquement

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Configuration commune : remotes rclone définis par variables d'environnement.
 #
-#   source   : bucket RustFS de l'application (lecture)
+#   source   : bucket S3 des fichiers de l'application (lecture)
 #   dest     : stockage S3 externe des sauvegardes
 #   chiffre  : « dest » vu à travers rclone crypt (contenu ET noms chiffrés)
 #
@@ -21,9 +21,45 @@ requis() {
   done
 }
 
-requis PGHOST PGUSER PGPASSWORD PGDATABASE \
+# Accès à la base : SAUVEGARDE_DATABASE_URL, s'il est fourni, sinon
+# DATABASE_URL. Avec le PostgreSQL mutualisé, l'URL de l'application (rôle
+# limité au DML, sans accès à `alembic_version`) ne suffit pas : pg_dump doit
+# pouvoir lire toutes les tables, et la restauration comme l'exercice du
+# dimanche créent une base (droit CREATEDB). Voir docs/exploitation/sauvegardes.md.
+DATABASE_URL="${SAUVEGARDE_DATABASE_URL:-${DATABASE_URL:-}}"
+export DATABASE_URL
+
+requis DATABASE_URL \
   SAUVEGARDE_S3_ENDPOINT SAUVEGARDE_S3_ACCESS_KEY SAUVEGARDE_S3_SECRET_KEY \
   SAUVEGARDE_S3_BUCKET SAUVEGARDE_PHRASE
+
+# PostgreSQL est mutualisé (Console) : la base du cabinet est désignée par une
+# URL libpq complète. On en déduit le nom de la base et l'URL de maintenance
+# (base « postgres » du même serveur) pour les créations/suppressions de bases.
+case "$DATABASE_URL" in
+  postgres://*/*|postgresql://*/*) ;;
+  *)
+    echo "[sauvegardes] DATABASE_URL doit être une URL postgresql://…/base" >&2
+    exit 2
+    ;;
+esac
+DB_URL_SANS_QUERY="${DATABASE_URL%%\?*}"
+DB_QUERY=""
+case "$DATABASE_URL" in
+  *\?*) DB_QUERY="?${DATABASE_URL#*\?}" ;;
+esac
+DB_NAME="${DB_URL_SANS_QUERY##*/}"
+DB_HOTE="${DB_URL_SANS_QUERY%/*}"
+if [ -z "$DB_NAME" ] || [ "$DB_HOTE" = "$DB_URL_SANS_QUERY" ]; then
+  echo "[sauvegardes] DATABASE_URL ne contient pas de nom de base" >&2
+  exit 2
+fi
+DB_MAINTENANCE_URL="$DB_HOTE/postgres$DB_QUERY"
+
+# URL libpq d'une autre base du même serveur (restauration, exercice).
+url_base() {
+  printf '%s/%s%s' "$DB_HOTE" "$1" "$DB_QUERY"
+}
 
 export RCLONE_CONFIG_DEST_TYPE=s3
 export RCLONE_CONFIG_DEST_PROVIDER="${SAUVEGARDE_S3_PROVIDER:-Other}"

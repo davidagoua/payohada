@@ -1,12 +1,13 @@
 # Architecture
 
 ```
-                ┌──────────────────────────── réseau interne ─────────────────────────────┐
+                    ┌──────────── réseau interne de l'instance ────────────┐
 navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRPC──► moteur-paie (Go) :50051
-   │            (frontend Nuxt      │      │                    ▲  pur, sans état
-   │             statique)          │      ├──SQL──► PostgreSQL 17 ◄──┐ (file des tâches)
-   │                                │      └──────► Redis 7         │
-   │                                │                            worker ──gRPC──┘
+   │            (frontend Nuxt      │      │
+   │             statique)          │      └──► worker (tâches de fond)
+   │                                │
+   │                                └──SQL / Redis / S3──► services mutualisés de la Console
+   │                                                      (PostgreSQL : 1 base par cabinet, Redis, RustFS)
    └── cookie httpOnly payohada_refresh (Path=/api/v1/auth)
 ```
 
@@ -16,10 +17,22 @@ navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRP
 | `backend` | API FastAPI (`WEB_CONCURRENCY` processus) : authentification, règles d'accès, lecture/écriture de la base, éditions, déclarations | `backend/Dockerfile` |
 | `worker` | Tâches de fond : calcul de paie en lot, envois de bulletins par e-mail, PDF groupés, imports | `backend/Dockerfile` |
 | `moteur-paie` | Calcul de paie en Go, appelé en gRPC. Ne lit ni n'écrit la base | `moteur-paie/Dockerfile` |
-| `postgres` | Base de données ; schéma géré par Alembic (`backend/alembic/`), migré au démarrage de l'API | `postgres:17-alpine` |
-| `redis` | Jetons de rafraîchissement, révocations, compteurs anti brute-force | `redis:7-alpine` |
-| `rustfs` | Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports) | `rustfs/rustfs:1.0.7` |
-| `sauvegardes` | Sauvegarde chiffrée nocturne de la base et des fichiers vers un S3 externe, exercice de restauration le dimanche ([runbook](exploitation/sauvegardes.md)) | `sauvegardes/Dockerfile` |
+| `sauvegardes` | Sauvegarde chiffrée nocturne de la base et des fichiers, exercice de restauration le dimanche ([runbook](exploitation/sauvegardes.md)) | `sauvegardes/Dockerfile` |
+
+**Services mutualisés (Console).** PostgreSQL, Redis et le stockage S3/RustFS
+n'ont pas de service dans cette pile : ils sont hébergés et gérés par la
+Console pour tous les cabinets. Chaque cabinet possède **sa propre base** dans
+le PostgreSQL mutualisé ; l'instance la reçoit par `DATABASE_URL`. Elle reçoit
+également `REDIS_URL` (sessions, révocations, limiteurs partagés) et les
+variables `S3_*` (fichiers). Le schéma de la base du cabinet est géré par
+Alembic (`backend/alembic/`) : migré au démarrage de l'API, ou, avec un rôle
+d'application limité au DML, par `./migrer.sh` lancé à part par la Console
+(`DATABASE_URL_MIGRATION`, puis `MIGRATIONS_AU_DEMARRAGE=non`).
+
+Avec un PostgreSQL partagé entre cabinets, chaque processus ouvre son propre
+pool de connexions (`DB_POOL_SIZE` + `DB_MAX_OVERFLOW`, 2 + 3 par défaut en
+conteneur). Pour un grand nombre de cabinets, prévoir un pooler (PgBouncer)
+ou réduire encore ces valeurs afin de ne pas saturer `max_connections`.
 
 **Santé.** `GET /api/v1/sante` (public, sans données) : 503 si la base ne
 répond pas, sinon 200 avec `ok` ou `degrade` et l'état de Redis, du moteur et
@@ -87,33 +100,41 @@ en `float64` pour empêcher la fusion FMA sur arm64, sommes naïves comme
 `sum()` en Python 3.11. La parité a été vérifiée sur 1 000 scénarios aléatoires
 par famille de calcul lors de la migration.
 
-## Fichiers des cabinets (`rustfs`)
+## Fichiers des cabinets (S3 externe)
 
-Un seul bucket (`S3_BUCKET`, défaut `payohada-documents`), créé par l'API au
-premier usage. Chaque fichier est rangé sous le préfixe de son cabinet
-(l'identifiant du compte propriétaire) :
+Le stockage est le **RustFS mutualisé géré par la Console** : cette pile ne le
+déploie plus. L'API utilise le bucket configuré par `S3_BUCKET` (défaut
+`payohada-documents`), créé au premier usage s'il manque. Chaque fichier est
+rangé sous le préfixe de son cabinet (l'identifiant du compte propriétaire) :
 
 | Clé | Contenu |
 |---|---|
 | `cabinets/<cabinet>/salaries/<salarié>/<salarié>_<uuid>.<ext>` | Pièces jointes RH |
 | `cabinets/<cabinet>/imports/<uuid>_<nom>` | Fichiers d'import, le temps de l'analyse et de l'exécution |
 
-- Le bucket est **privé** et RustFS n'est pas publié : l'API détient seule les
-  clés et applique son contrôle de portée avant de servir un fichier
-  (`GET /api/v1/salaries/documents/{nom}`). Le préfixe par cabinet sert à
-  l'exploitation (volume, export ou purge d'un cabinet).
+- Le bucket est **privé** et le stockage S3 n'est pas exposé par cette pile :
+  l'API détient les clés et applique son contrôle de portée avant de servir un
+  fichier (`GET /api/v1/salaries/documents/{nom}`). Le préfixe par cabinet sert
+  à l'exploitation (volume, export ou purge d'un cabinet).
+- Le préfixe `cabinets/<cabinet>` utilise l'identifiant **local** du cabinet :
+  si plusieurs instances PayOHADA partagent le même RustFS, chacune doit avoir
+  son **propre bucket** (recommandé), sinon deux bases pourraient écrire sous
+  le même préfixe. Le service `sauvegardes` mire le bucket configuré par
+  `S3_BUCKET` : un bucket par cabinet rend donc chaque sauvegarde indépendante.
 - Les URL enregistrées en base ne contiennent pas la clé : changer de stockage
   ne demande aucune migration de données.
 - Sans `S3_ENDPOINT` (développement, tests), les mêmes clés sont écrites sur
   disque dans `STOCKAGE_DOSSIER_LOCAL`.
 - Les logos des entreprises restent en base (`dossiers.logo`, 1 Mo au plus).
-- Reprise des fichiers écrits sur disque avant RustFS :
+- Reprise des fichiers écrits sur disque vers le stockage S3 :
   `python migrer_fichiers.py --dry-run`, puis sans `--dry-run`.
 
-**Coolify.** Renseigner `RUSTFS_ACCESS_KEY` et `RUSTFS_SECRET_KEY` (l'API les
-reçoit en `S3_ACCESS_KEY` / `S3_SECRET_KEY`). Les données sont dans le volume
-`rustfs-data`, à inclure dans les sauvegardes. Pour ouvrir la console RustFS,
-attribuer un domaine au port 9001 du service `rustfs`.
+**Console.** Le RustFS est mutualisé au niveau de la Console pour tous les
+cabinets. Renseigner dans l'environnement de l'instance :
+`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`
+(et `S3_REGION` si nécessaire), fournis par la Console. Sauvegarder les
+fichiers est la responsabilité du service `sauvegardes` (ou de la Console) ;
+dans tous les cas, les sauvegardes doivent inclure ce bucket externe.
 
 ## Authentification
 
@@ -132,6 +153,9 @@ attribuer un domaine au port 9001 du service `rustfs`.
 - Sans `REDIS_URL`, sessions et limiteurs sont tenus en mémoire (développement,
   tests). Si Redis tombe en production : les limiteurs laissent passer
   (journalisé), l'authentification répond 503.
+- Redis étant mutualisé entre les cabinets, chaque instance isole ses clés par
+  un préfixe (`REDIS_PREFIXE`, sinon `payohada:<nom de la base>`), afin que
+  deux cabinets ne partagent ni sessions ni compteurs de débit.
 
 ## Tâches de fond (`worker`)
 
@@ -148,8 +172,8 @@ ou `erreur`) — composable `useTaches`.
 | `POST /bulletins/pdf-lot` | PDF groupé (un bulletin par page) | `GET /taches/{id}/fichier` |
 | `POST /imports/{id}/executer` | exécution d'un import analysé | créations, mises à jour, erreurs |
 
-* **File dans PostgreSQL** (table `taches`) : la tâche est créée dans la
-  transaction de la requête, elle ne peut pas être perdue. Le worker réserve
+* **File dans PostgreSQL** (table `taches` de la base du cabinet) : la tâche
+  est créée dans la transaction de la requête, elle ne peut pas être perdue. Le worker réserve
   la plus ancienne avec `FOR UPDATE SKIP LOCKED` : plusieurs fils
   (`TACHES_PARALLELISME`) ou plusieurs conteneurs se partagent la file sans
   doublon.
@@ -197,10 +221,16 @@ cd backend && .venv/bin/python -m unittest discover -s tests -t .
 DATABASE_URL_TESTS=postgresql://… .venv/bin/python -m unittest discover -s tests -t .
 # Contre un vrai Redis :
 REDIS_URL_TESTS=redis://localhost:6379/15 .venv/bin/python -m unittest discover -s tests -t .
-# Contre un vrai RustFS (bucket payohada-tests) :
+# Contre un stockage S3 de test (bucket payohada-tests) :
 S3_ENDPOINT_TESTS=http://localhost:9000 S3_ACCESS_KEY_TESTS=… S3_SECRET_KEY_TESTS=… \
   .venv/bin/python -m unittest discover -s tests -t .
 cd moteur-paie && go test ./...
 ```
 
-Pile complète : `docker compose up -d --build` (voir `docker-compose.yml`).
+Pile complète sur un poste, avec PostgreSQL, Redis et RustFS locaux à la place
+des services mutualisés de la Console :
+`docker compose -f docker-compose.yml -f docker-compose.services.yml up -d --build`
+(variables à renseigner en tête de `docker-compose.services.yml`).
+Elle exige un PostgreSQL mutualisé accessible par `DATABASE_URL` (une base par
+cabinet), un Redis mutualisé par `REDIS_URL` et, pour les fichiers, le stockage
+S3 de la Console (`S3_*`).

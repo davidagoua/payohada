@@ -1,8 +1,8 @@
 """Stockage des fichiers des cabinets (pièces jointes RH, fichiers d'import).
 
 En production, les fichiers vont dans un stockage objet compatible S3
-(**RustFS**, déployé sur Coolify), dans un seul bucket partagé par tous les
-cabinets. Chaque fichier est rangé sous le préfixe de son cabinet :
+externe (**RustFS mutualisé géré par la Console**), dans le bucket configuré
+par `S3_BUCKET`. Chaque fichier est rangé sous le préfixe de son cabinet :
 
     cabinets/<id du cabinet>/salaries/<id du salarié>/<nom>   pièces jointes RH
     cabinets/<id du cabinet>/imports/<uuid>_<nom>             fichiers d'import
@@ -88,7 +88,7 @@ class StockageLocal:
 
 
 class StockageS3:
-    """Bucket S3 (RustFS). Le bucket est créé au premier usage s'il manque."""
+    """Bucket S3 externe. Le bucket est créé au premier usage s'il manque."""
 
     def __init__(self, endpoint: str, access_key: str, secret_key: str, bucket: str, region: str):
         import boto3

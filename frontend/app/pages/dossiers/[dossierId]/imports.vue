@@ -349,7 +349,7 @@ onMounted(async () => {
         <p v-if="!diagnostic.ecriture_possible">
           Le stockage des fichiers n'est pas accessible en écriture :
           <span class="font-mono">{{ diagnostic.dossier_imports }}</span>.
-          Vérifiez que le service RustFS est démarré et que les clés S3 de l'API sont correctes.
+          Vérifiez que le stockage S3 est accessible et que les clés configurées pour l'API sont correctes.
         </p>
       </div>
     </div>

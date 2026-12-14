@@ -1,24 +1,36 @@
-# Pile PayOHADA complète : Postgres + Redis + RustFS + moteur de paie (Go, gRPC) +
-# API FastAPI + Caddy (frontend statique et proxy /api).
+# Pile PayOHADA complète : moteur de paie (Go, gRPC) + API FastAPI + Caddy
+# (frontend statique et proxy /api).
 #
-#   cp .env.example .env    # puis renseigner au minimum JWT_SECRET, POSTGRES_PASSWORD
-#                           # et RUSTFS_ACCESS_KEY / RUSTFS_SECRET_KEY
+# PostgreSQL, Redis et le stockage S3/RustFS sont des services mutualisés
+# gérés par la Console, hors de cette pile. Chaque cabinet a sa propre base
+# dans le PostgreSQL mutualisé : renseigner DATABASE_URL et REDIS_URL.
+# Le stockage des fichiers pointe vers le S3 mutualisé via S3_ENDPOINT et les
+# clés S3_* ; sans S3_ENDPOINT, les fichiers restent sur disque (dev).
+#
+#   cp .env.example .env    # renseigner DATABASE_URL, REDIS_URL, JWT_SECRET
 #   docker compose up -d --build
 #   → http://localhost:8080
 #
-# Seul Caddy est exposé. Postgres, Redis et le moteur restent sur le réseau
-# interne : le moteur de paie n'a ni authentification ni TLS et ne doit
-# jamais être publié.
+# Seul Caddy est exposé. Le moteur de paie reste sur le réseau interne : il
+# n'a ni authentification ni TLS et ne doit jamais être publié.
 name: payohada
 
 x-backend-env: &backend-env
-  DATABASE_URL: postgresql://${POSTGRES_USER:-payohada}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@postgres:5432/${POSTGRES_DB:-payohada}
-  REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL requise}
+  # « non » quand les migrations sont lancées à part (./migrer.sh, rôle
+  # propriétaire du schéma) et que DATABASE_URL n'a que des droits DML.
+  MIGRATIONS_AU_DEMARRAGE: ${MIGRATIONS_AU_DEMARRAGE:-oui}
+  REDIS_URL: ${REDIS_URL:?REDIS_URL requise}
+  REDIS_PREFIXE: ${REDIS_PREFIXE:-}
+  # Connexions SQLAlchemy par processus ; le PostgreSQL est mutualisé.
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-2}
+  DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-3}
   MOTEUR_PAIE_ADDR: moteur-paie:50051
-  S3_ENDPOINT: http://rustfs:9000
-  S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY requis}
-  S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY requis}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-}
   S3_BUCKET: ${S3_BUCKET:-payohada-documents}
+  S3_REGION: ${S3_REGION:-us-east-1}
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
   REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
@@ -40,36 +52,6 @@ x-backend-env: &backend-env
   EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-PayOHADA}
 
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-payohada}
-      POSTGRES_USER: ${POSTGRES_USER:-payohada}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    # AOF : les sessions survivent à un redémarrage de Redis.
-    command: ["sh", "-c", "exec redis-server --appendonly yes --appendfsync everysec $${REDIS_PASSWORD:+--requirepass $$REDIS_PASSWORD}"]
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a $$REDIS_PASSWORD} --no-auth-warning ping | grep -q PONG"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   moteur-paie:
     build:
       context: ./moteur-paie
@@ -81,34 +63,6 @@ services:
     expose:
       - "50051"
 
-  # Stockage objet S3 des fichiers des cabinets (pièces jointes RH, imports).
-  # Un seul bucket, un préfixe par cabinet (cabinets/<id>/…). Réseau interne
-  # uniquement : seule l'API détient les clés. La console d'administration
-  # écoute sur 9001 ; pour l'ouvrir, attribuer un domaine à ce port dans
-  # Coolify (accès protégé par les mêmes clés).
-  rustfs:
-    image: rustfs/rustfs:1.0.7
-    restart: unless-stopped
-    environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY requis}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY requis}
-      RUSTFS_VOLUMES: /data
-      RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_CONSOLE_ADDRESS: ":9001"
-    volumes:
-      - rustfs-data:/data
-    expose:
-      - "9000"
-    # Console d'administration sur http://localhost:9001 (développement).
-    ports:
-      - "127.0.0.1:9001:9001"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   backend:
     build:
       context: ./backend
@@ -117,13 +71,7 @@ services:
     expose:
       - "8000"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       moteur-paie:
-        condition: service_healthy
-      rustfs:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/sante', timeout=5)"]
@@ -151,9 +99,10 @@ services:
       start_period: 30s
       retries: 3
 
-  # Sauvegardes chiffrées (rclone crypt) de la base et des fichiers vers un
-  # stockage S3 EXTERNE à ce serveur. Chaque nuit à SAUVEGARDE_HEURE, avec
-  # exercice de restauration automatique le dimanche.
+  # Sauvegardes chiffrées (rclone crypt) de la base du cabinet et de ses
+  # fichiers vers un stockage S3 EXTERNE à ce serveur. Chaque nuit à
+  # SAUVEGARDE_HEURE, avec exercice de restauration automatique le dimanche.
+  # La base est distante : la connexion utilise DATABASE_URL.
   # Voir docs/exploitation/sauvegardes.md.
   sauvegardes:
     build:
@@ -163,14 +112,16 @@ services:
     profiles: [sauvegardes]
     environment:
       TZ: ${TZ:-Africa/Abidjan}
-      PGHOST: postgres
-      PGUSER: ${POSTGRES_USER:-payohada}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ${POSTGRES_DB:-payohada}
-      S3_ENDPOINT: http://rustfs:9000
-      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
-      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL requise}
+      # Accès de sauvegarde (lecture de toutes les tables, CREATEDB pour
+      # l'exercice de restauration). Obligatoire si DATABASE_URL est limitée
+      # au DML ; vide : DATABASE_URL.
+      SAUVEGARDE_DATABASE_URL: ${SAUVEGARDE_DATABASE_URL:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       S3_BUCKET: ${S3_BUCKET:-payohada-documents}
+      S3_REGION: ${S3_REGION:-us-east-1}
       SAUVEGARDE_S3_ENDPOINT: ${SAUVEGARDE_S3_ENDPOINT:-}
       SAUVEGARDE_S3_ACCESS_KEY: ${SAUVEGARDE_S3_ACCESS_KEY:-}
       SAUVEGARDE_S3_SECRET_KEY: ${SAUVEGARDE_S3_SECRET_KEY:-}
@@ -180,11 +131,6 @@ services:
       SAUVEGARDE_HEURE: ${SAUVEGARDE_HEURE:-02:30}
       SAUVEGARDE_PING_URL: ${SAUVEGARDE_PING_URL:-}
       SAUVEGARDE_AU_DEMARRAGE: ${SAUVEGARDE_AU_DEMARRAGE:-non}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rustfs:
-        condition: service_healthy
 
   caddy:
     build:
@@ -203,8 +149,3 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-
-volumes:
-  postgres-data:
-  redis-data:
-  rustfs-data:

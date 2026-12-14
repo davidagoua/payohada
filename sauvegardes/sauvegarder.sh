@@ -18,13 +18,13 @@ echec() {
 }
 
 HORODATAGE="$(date +%Y%m%d-%H%M%S)"
-NOM="$PGDATABASE-$HORODATAGE.dump"
+NOM="$DB_NAME-$HORODATAGE.dump"
 DUMP="/tmp/$NOM"
 trap echec EXIT
 debut=$(date +%s)
 
-journal "base $PGDATABASE : pg_dump"
-pg_dump --format=custom --compress=6 --no-owner --file="$DUMP"
+journal "base $DB_NAME : pg_dump"
+pg_dump --dbname="$DATABASE_URL" --format=custom --compress=6 --no-owner --file="$DUMP"
 pg_restore --list "$DUMP" >/dev/null
 taille=$(du -h "$DUMP" | cut -f1)
 

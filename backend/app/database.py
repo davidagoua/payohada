@@ -12,8 +12,8 @@ connect_args = {"check_same_thread": False} if is_sqlite else {}
 engine_kwargs = {}
 if not is_sqlite:
     engine_kwargs = {
-        "pool_size": 10,
-        "max_overflow": 20,
+        "pool_size": settings.DB_POOL_SIZE,
+        "max_overflow": settings.DB_MAX_OVERFLOW,
     }
 
 engine = create_engine(

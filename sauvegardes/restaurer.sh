@@ -7,8 +7,12 @@
 #   restaurer.sh base [<chemin>|derniere] [<base cible>]
 #       Restaure une sauvegarde dans <base cible> (défaut : payohada_restauration),
 #       créée vide pour l'occasion. Restaurer dans la base de production
-#       ($PGDATABASE) exige RESTAURATION_ECRASER=oui : la base est alors
-#       supprimée puis recréée. Arrêtez l'API avant.
+#       ($DB_NAME) exige RESTAURATION_ECRASER=oui : son schéma est alors vidé
+#       puis rechargé ; la base, son propriétaire et ses droits de connexion
+#       sont conservés. Arrêtez l'API et le worker avant, et lancez-la avec un
+#       accès administrateur ou propriétaire (SAUVEGARDE_DATABASE_URL) ;
+#       RESTAURATION_PROPRIETAIRE=<rôle> rend les objets à ce rôle (celui des
+#       migrations) quand l'accès est administrateur.
 #
 #   restaurer.sh documents [<bucket cible>]
 #       Recopie les fichiers sauvegardés dans le bucket (défaut : $S3_BUCKET).
@@ -24,26 +28,54 @@ derniere() {
 }
 
 nombre_tables() {
-  psql -d "$1" -Atc "select count(*) from information_schema.tables where table_schema = 'public'"
+  psql "$(url_base "$1")" -Atc "select count(*) from information_schema.tables where table_schema = 'public'"
 }
 
 restaurer_base() {
   chemin="${1:-derniere}"
   cible="${2:-payohada_restauration}"
+  case "$cible" in
+    ''|*[!A-Za-z0-9_.-]*)
+      journal "nom de base cible invalide : $cible"
+      exit 2
+      ;;
+  esac
   [ "$chemin" = "derniere" ] && chemin="$(derniere)"
   [ -n "$chemin" ] || { journal "aucune sauvegarde trouvée"; exit 1; }
-  if [ "$cible" = "$PGDATABASE" ] && [ "${RESTAURATION_ECRASER:-}" != "oui" ]; then
+  if [ "$cible" = "$DB_NAME" ] && [ "${RESTAURATION_ECRASER:-}" != "oui" ]; then
     journal "refus : restaurer dans la base de production exige RESTAURATION_ECRASER=oui"
     exit 2
   fi
   fichier="/tmp/restauration-$$.dump"
   journal "téléchargement de $chemin"
   rclone copyto "chiffre:$chemin" "$fichier"
-  journal "recréation de la base $cible"
-  psql -d postgres -v ON_ERROR_STOP=1 -qc "drop database if exists \"$cible\" with (force)"
-  psql -d postgres -v ON_ERROR_STOP=1 -qc "create database \"$cible\""
+  proprietaire="${RESTAURATION_PROPRIETAIRE:-}"
+  case "$proprietaire" in
+    *[!A-Za-z0-9_]*) journal "RESTAURATION_PROPRIETAIRE invalide : $proprietaire"; exit 2 ;;
+  esac
+  if [ "$cible" = "$DB_NAME" ]; then
+    # Base de production : on garde la base (propriétaire, CONNECT réservé aux
+    # rôles du cabinet sur le PostgreSQL mutualisé) et on recharge le schéma.
+    # Les droits sur les tables (GRANT, ALTER DEFAULT PRIVILEGES) sont rejoués
+    # depuis la sauvegarde : le rôle de l'application retrouve son accès.
+    journal "réinitialisation du schéma public de $cible"
+    psql "$(url_base "$cible")" -v ON_ERROR_STOP=1 -qc \
+      "drop schema public cascade; create schema public authorization pg_database_owner"
+    droits=""
+  else
+    # Copie (vérification, consultation) : base neuve, sans les droits, qui
+    # désignent les rôles du cabinet et que l'accès de sauvegarde ne peut pas
+    # attribuer.
+    journal "recréation de la base $cible"
+    psql "$DB_MAINTENANCE_URL" -v ON_ERROR_STOP=1 -qc "drop database if exists \"$cible\" with (force)"
+    psql "$DB_MAINTENANCE_URL" -v ON_ERROR_STOP=1 -qc "create database \"$cible\""
+    droits="--no-privileges"
+  fi
+  role=""
+  [ -n "$proprietaire" ] && role="--role=$proprietaire"
   journal "pg_restore"
-  pg_restore --no-owner --exit-on-error --dbname="$cible" "$fichier"
+  # shellcheck disable=SC2086
+  pg_restore --no-owner $droits $role --exit-on-error --dbname="$(url_base "$cible")" "$fichier"
   rm -f "$fichier"
   journal "base $cible restaurée depuis $chemin ($(nombre_tables "$cible") tables)"
 }
@@ -74,13 +106,16 @@ case "${1:-}" in
     ;;
   verifier)
     debut=$(date +%s)
-    temporaire="payohada_verification_$(date +%Y%m%d%H%M%S)"
-    trap 'psql -d postgres -qc "drop database if exists \"$temporaire\" with (force)" >/dev/null 2>&1 || true' EXIT
+    # PostgreSQL est mutualisé : le nom de la base temporaire inclut celui de
+    # la base du cabinet pour que deux exercices simultanés ne se heurtent pas.
+    base_courte="$(printf '%s' "$DB_NAME" | cut -c1-20 | tr -c 'A-Za-z0-9_\n' '_')"
+    temporaire="payohada_verif_${base_courte}_$(date +%Y%m%d%H%M%S)"
+    trap 'psql "$DB_MAINTENANCE_URL" -qc "drop database if exists \"$temporaire\" with (force)" >/dev/null 2>&1 || true' EXIT
     restaurer_base derniere "$temporaire"
-    attendu=$(nombre_tables "$PGDATABASE")
+    attendu=$(nombre_tables "$DB_NAME")
     obtenu=$(nombre_tables "$temporaire")
-    utilisateurs=$(psql -d "$temporaire" -Atc "select count(*) from utilisateurs")
-    bulletins=$(psql -d "$temporaire" -Atc "select count(*) from bulletins_paies")
+    utilisateurs=$(psql "$(url_base "$temporaire")" -Atc "select count(*) from utilisateurs")
+    bulletins=$(psql "$(url_base "$temporaire")" -Atc "select count(*) from bulletins_paies")
     journal "vérification : $obtenu/$attendu tables, $utilisateurs utilisateurs, $bulletins bulletins"
     if [ "$obtenu" -lt "$attendu" ] || [ "$utilisateurs" -eq 0 ]; then
       journal "ÉCHEC de l'exercice de restauration"
@@ -91,7 +126,7 @@ case "${1:-}" in
     journal "exercice de restauration réussi en $(( $(date +%s) - debut )) s"
     ;;
   *)
-    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

@@ -110,14 +110,14 @@ def diagnostic_imports(
     """Vérifie l'état du module (table, dossier d'écriture) sans exposer de données.
 
     Utile en production pour distinguer une migration manquante d'un stockage
-    des fichiers (RustFS) injoignable ou mal configuré.
+    des fichiers (S3) injoignable ou mal configuré.
     """
     require_staff(current_user)
     try:
         table_imports = inspect(db.get_bind()).has_table("imports")
     except Exception:  # noqa: BLE001
         table_imports = False
-    # Sonde d'écriture dans le stockage des fichiers (RustFS en production).
+    # Sonde d'écriture dans le stockage des fichiers (S3 externe en production).
     ecriture = False
     sonde = f"diagnostic/{uuid.uuid4().hex}"
     try:

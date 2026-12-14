@@ -1,14 +1,15 @@
 # Migration depuis la pile Supabase
 
 L'application n'utilise plus Supabase : la base devient un PostgreSQL 17
-standard, l'authentification est entièrement gérée par l'API, et Redis porte
-les sessions. Cette page décrit la bascule d'une installation existante.
+mutualisé géré par la Console (une base par cabinet), l'authentification est
+entièrement gérée par l'API, et le Redis mutualisé porte les sessions. Cette
+page décrit la bascule d'une installation existante.
 
 ## Ce qui change
 
 | Avant | Après |
 |---|---|
-| `supabase/postgres` + studio, kong, gotrue, postgrest, realtime, storage, supavisor… | `postgres:17-alpine` |
+| `supabase/postgres` + studio, kong, gotrue, postgrest, realtime, storage, supavisor… | PostgreSQL 17 mutualisé (Console), une base par cabinet |
 | Connexion de repli via Supabase Auth (gotrue) | Connexion par l'API uniquement (`/auth/login`) |
 | Jeton de 24 h en `localStorage` | Jeton d'accès de 15 min en mémoire + cookie httpOnly de rafraîchissement |
 | `SUPABASE_JWT_SECRET`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `NUXT_PUBLIC_SUPABASE_*` | `JWT_SECRET` (l'ancien nom reste lu le temps de la bascule), `REDIS_URL` |
@@ -29,21 +30,22 @@ les sessions. Cette page décrit la bascule d'une installation existante.
 2. **Arrêter** l'ancienne pile (`docker compose -f coolify-compose.yaml down`,
    sans `-v` : on garde l'ancien volume tant que la bascule n'est pas validée).
 
-3. **Renseigner** les nouvelles variables (`.env` de Coolify) : `POSTGRES_PASSWORD`,
-   `REDIS_PASSWORD`, `JWT_SECRET` (`openssl rand -hex 32`). Retirer les
-   variables `SUPABASE_*` et `NUXT_PUBLIC_SUPABASE_*` de `backend/.env`.
+3. **Renseigner** les nouvelles variables de l'instance : `DATABASE_URL` (URL
+   libpq de la base du cabinet sur le PostgreSQL mutualisé), `REDIS_URL`
+   (`REDIS_PREFIXE` est dérivé du nom de la base s'il est vide), `JWT_SECRET`
+   (`openssl rand -hex 32`) et les variables `S3_*`. Retirer les variables
+   `SUPABASE_*` et `NUXT_PUBLIC_SUPABASE_*` de `backend/.env`. La base du
+   cabinet doit exister sur le PostgreSQL mutualisé (créée par la Console).
 
-4. **Démarrer Postgres seul** et restaurer la sauvegarde dans le volume neuf,
-   avant le premier démarrage de l'API :
+4. **Restaurer la sauvegarde** dans la base du cabinet, avant le premier
+   démarrage de l'API, avec un client `pg_restore` (par exemple depuis le
+   conteneur `sauvegardes`, en y copiant `payohada.dump`) :
 
    ```bash
-   docker compose -f coolify-compose.yaml --profile production up -d postgres
-   docker compose -f coolify-compose.yaml cp payohada.dump postgres:/tmp/payohada.dump
-   docker compose -f coolify-compose.yaml exec postgres \
-     pg_restore -U payohada -d payohada --no-owner --no-privileges /tmp/payohada.dump
+   pg_restore --no-owner --no-privileges --dbname="$DATABASE_URL" payohada.dump
    ```
 
-5. **Démarrer le reste** : `docker compose -f coolify-compose.yaml --profile production up -d --build`.
+5. **Démarrer l'instance** : `docker compose -f coolify-compose.yaml --profile production up -d --build`.
    L'API applique les migrations au démarrage (`alembic upgrade head`) : la base
    restaurée, sans table `alembic_version`, est reconnue et mise à niveau.
 

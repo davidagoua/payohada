@@ -10,7 +10,7 @@
 ### Prérequis
 - Python 3.10+
 - Bun (`bun --version`) ou Node.js 18+
-- PostgreSQL ou SQLite
+- PostgreSQL (mutualisé, fourni par la Console) ou SQLite en développement
 
 ### Lancement du Backend
 ```bash
@@ -64,8 +64,22 @@ alembic current               # révision de la base
 alembic check                 # écart entre les modèles et la base ? (doit être vide)
 ```
 
-En Docker, `docker-entrypoint.sh` lance `alembic upgrade head` avant l'API. Un
-verrou PostgreSQL empêche deux instances de migrer en même temps. Une base de
+En Docker, `docker-entrypoint.sh` lance `./migrer.sh` (`alembic upgrade head`)
+avant l'API. Un verrou PostgreSQL empêche deux instances de migrer en même
+temps.
+
+**PostgreSQL mutualisé (Console).** L'instance y tourne sous un rôle limité au
+DML, qui ne peut ni créer de table ni lire `alembic_version` : les migrations
+au démarrage échoueraient. La Console lance alors `./migrer.sh` en tâche
+ponctuelle avec `DATABASE_URL_MIGRATION` (rôle propriétaire du schéma), avant
+de démarrer l'API avec `MIGRATIONS_AU_DEMARRAGE=non` :
+
+```bash
+docker compose run --rm -e DATABASE_URL_MIGRATION=postgresql://cab_x_mig:…@hote/cabinet_x backendv1 ./migrer.sh
+```
+
+L'initialisation des référentiels (`python -m app.initialisation`) reste au
+démarrage : elle n'écrit que des données (DML). Une base de
 production existante (créée par `schema.sql`, sans table `alembic_version`) est
 prise en charge au premier démarrage, sans manipulation.
 
@@ -93,10 +107,14 @@ bun run dev              # Lance le serveur sur http://localhost:3000
 ##  Configuration
 
 ### Variables d'environnement Backend (`backend/.env`)
-- `DATABASE_URL` : Chaîne de connexion PostgreSQL (`postgresql://...`) ou SQLite (`sqlite:///./paie.db`).
+- `DATABASE_URL` : URL libpq de la **base du cabinet** dans le PostgreSQL mutualisé (`postgresql://...`) ou SQLite en développement (`sqlite:///./paie.db`). Chaque cabinet a sa propre base.
+- `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` : connexions SQLAlchemy par processus (2 + 3 par défaut en conteneur) ; à réduire ou compléter par un pooler (PgBouncer) avec un PostgreSQL mutualisé.
 - `JWT_SECRET` : clé HS256 de signature des jetons d'accès (l'ancien nom `SUPABASE_JWT_SECRET` est encore lu).
-- `REDIS_URL` : Redis des sessions et des limiteurs de débit (vide : stockage en mémoire, développement uniquement).
+- `MIGRATIONS_AU_DEMARRAGE` : `non` quand les migrations sont lancées à part (`./migrer.sh` avec `DATABASE_URL_MIGRATION`), voir « Migrations ».
+- `REDIS_URL` : Redis mutualisé des sessions, révocations et limiteurs de débit (vide : stockage en mémoire, développement uniquement).
+- `REDIS_PREFIXE` : préfixe des clés Redis pour isoler le cabinet ; vide = dérivé du nom de la base (`payohada:<base>:`).
 - `MOTEUR_PAIE_ADDR`, `MOTEUR_PAIE_TIMEOUT` : adresse et délai du moteur de paie (sidecar Go, gRPC).
+- `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION` : stockage S3 externe mutualisé géré par la Console (RustFS). Sans `S3_ENDPOINT`, les fichiers vont sur disque dans `STOCKAGE_DOSSIER_LOCAL` (développement uniquement).
 - `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `REFRESH_COOKIE_SECURE` : durées de session et cookie de rafraîchissement.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` : Configuration d'envoi d'emails.
 - `CORS_ORIGINS` : origines autorisées, séparées par des virgules (obligatoire en production).
@@ -301,7 +319,7 @@ Propriétés de sécurité :
 
 ### Pièces jointes RH
 - `POST /api/v1/salaries/{id}/upload-document` : Téléversement (extensions en liste blanche, 10 Mo maximum, nom de fichier généré côté serveur).
-- `GET /api/v1/salaries/documents/{fichier}` : Téléchargement **authentifié et contrôlé** (le dossier `/uploads` n'est plus exposé publiquement ; les fichiers sont dans le stockage objet RustFS, sous le préfixe du cabinet).
+- `GET /api/v1/salaries/documents/{fichier}` : Téléchargement **authentifié et contrôlé** (le dossier `/uploads` n'est plus exposé publiquement ; les fichiers sont dans le stockage objet S3 mutualisé géré par la Console, sous le préfixe du cabinet).
 
 ### Accès des salariés (`/api/v1/salaries/{id}`)
 - `POST /api/v1/etablissements/{id}/salaries` et `PUT /api/v1/salaries/{id}` : la fiche porte l'email personnel. Dès qu'un compte d'accès est créé (création de la fiche avec email, ou email ajouté plus tard), ses identifiants partent par email. La réponse expose `acces_email_envoye` / `acces_email_message` et, à la création du compte seulement, `mot_de_passe_initial` — pour le cas où l'envoi échoue.
@@ -452,9 +470,23 @@ logiciel_paie/
 └── DOCUMENTATION.md               # Ce fichier unique de documentation
 ```
 
+**Services mutualisés.** PostgreSQL, Redis et le stockage S3/RustFS sont gérés
+par la Console, pour tous les cabinets. Une instance PayOHADA ne déploie plus
+ces services : elle reçoit `DATABASE_URL` (base propre au cabinet),
+`REDIS_URL` (clés préfixées par cabinet) et les variables `S3_*` du stockage
+partagé. Chaque instance dispose de son propre secret `JWT_SECRET`.
+
 ---
 
 ##  Changelog
+
+### [Unreleased] — Services mutualisés gérés par la Console
+
+#### Changed
+- **RustFS retiré de la pile PayOHADA** : plus de service `rustfs`, de volume ni de variables `RUSTFS_*`. L'API utilise le stockage S3 mutualisé géré par la Console via `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET` et `S3_REGION` (les fichiers restent sur disque en développement sans `S3_ENDPOINT`).
+- **PostgreSQL et Redis retirés de la pile** : chaque cabinet a sa propre base dans le PostgreSQL mutualisé (`DATABASE_URL`) et utilise le Redis mutualisé (`REDIS_URL`). Le préfixe des clés Redis (`REDIS_PREFIXE`) est dérivé du nom de la base s'il est vide, pour isoler les cabinets sur le Redis partagé.
+- **Sauvegardes** : le service utilise `DATABASE_URL` (et non plus `PGHOST`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`) pour `pg_dump`/`pg_restore` ; l'exercice de restauration crée sa base temporaire sur le serveur mutualisé.
+- Documentation, exemples de configuration et CI mis à jour en conséquence (la CI conserve des PostgreSQL/Redis éphémères pour les tests).
 
 ### [Unreleased] — Espace plateforme orienté gestion du SaaS
 
@@ -569,9 +601,10 @@ quelle sur le serveur : le navigateur appellerait le poste de l'utilisateur.
 `app/utils/apiBase.ts` bascule désormais automatiquement sur `/api/v1` de
 l'origine courante lorsque la build contient une valeur `localhost` et que la
 page n'est pas servie depuis localhost.
-Si `ecriture_possible` est faux, le stockage des fichiers (RustFS) est
-injoignable ou refuse les clés : vérifiez le service `rustfs` et les variables
-`RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` (voir `docs/architecture.md`). Si un proxy
+Si `ecriture_possible` est faux, le stockage des fichiers S3 (RustFS mutualisé
+géré par la Console) est injoignable ou refuse les clés : vérifiez les
+variables `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` et `S3_BUCKET`
+(voir `docs/architecture.md`). Si un proxy
 amont (Traefik, nginx, Cloudflare) limite la taille des requêtes, autorisez au
 moins **30 Mo** pour les imports (le module accepte 25 Mo).
 

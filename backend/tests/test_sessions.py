@@ -5,6 +5,7 @@ rejeu, la déconnexion et la révocation au changement de mot de passe.
 """
 import unittest
 from datetime import timedelta
+from unittest import mock
 
 import jwt
 from fastapi.testclient import TestClient
@@ -13,6 +14,7 @@ from tests import base  # noqa: F401 - configure l'environnement de test
 from tests.base import API, DEFAULT_PASSWORD, SessionLocal, app, make_user, reset_database
 
 from app.config import settings
+from app.services import stockage
 from app.services.security import create_access_token
 
 COOKIE = settings.REFRESH_COOKIE_NAME
@@ -138,6 +140,31 @@ class SessionsTests(unittest.TestCase):
     def test_jeton_expire_refuse(self):
         jeton = create_access_token({"sub": self.user.supabase_uid}, expires_delta=timedelta(seconds=-1))
         self.assertEqual(self._me(jeton).status_code, 401)
+
+
+class PrefixeRedisTests(unittest.TestCase):
+    """Redis mutualisé : les clés de deux cabinets ne doivent pas se mélanger."""
+
+    def test_prefixe_derive_du_nom_de_base_quand_il_est_vide(self):
+        with mock.patch.object(settings, "REDIS_PREFIXE", ""), \
+                mock.patch.object(settings, "DATABASE_URL", "postgresql://u:p@postgres:5432/cabinet_alpha"):
+            self.assertEqual(stockage.prefixe_redis(), "payohada:cabinet_alpha:")
+            self.assertEqual(stockage.cle("refresh", "jeton"), "payohada:cabinet_alpha:refresh:jeton")
+
+        with mock.patch.object(settings, "REDIS_PREFIXE", ""), \
+                mock.patch.object(settings, "DATABASE_URL", "postgresql://u:p@postgres:5432/cabinet_beta"):
+            self.assertEqual(stockage.prefixe_redis(), "payohada:cabinet_beta:")
+
+    def test_prefixe_explicite_prioritaire_et_normalise(self):
+        with mock.patch.object(settings, "REDIS_PREFIXE", "payohada:perso"), \
+                mock.patch.object(settings, "DATABASE_URL", "postgresql://u:p@postgres:5432/cabinet_alpha"):
+            self.assertEqual(stockage.prefixe_redis(), "payohada:perso:")
+            self.assertEqual(stockage.cle("famille", "x"), "payohada:perso:famille:x")
+
+    def test_sqlite_garde_le_prefixe_historique(self):
+        with mock.patch.object(settings, "REDIS_PREFIXE", ""), \
+                mock.patch.object(settings, "DATABASE_URL", "sqlite:///./paie.db"):
+            self.assertEqual(stockage.prefixe_redis(), "payohada:")
 
 
 if __name__ == "__main__":

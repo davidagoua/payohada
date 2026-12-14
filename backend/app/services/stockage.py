@@ -45,8 +45,32 @@ def client_redis():
     return _client
 
 
+def prefixe_redis() -> str:
+    """Préfixe des clés Redis, isolé par cabinet quand Redis est mutualisé.
+
+    Le préfixe explicite (`REDIS_PREFIXE`) est prioritaire. Sinon, le nom de la
+    base PostgreSQL de l'instance est utilisé : chaque cabinet ayant sa propre
+    base dans le Postgres mutualisé, deux cabinets qui partagent le même Redis
+    obtiennent des espaces de clés distincts (sessions, révocations, limiteurs).
+    """
+    prefixe = (settings.REDIS_PREFIXE or "").strip()
+    if prefixe:
+        return prefixe if prefixe.endswith(":") else prefixe + ":"
+
+    url = settings.DATABASE_URL or ""
+    if url.startswith("sqlite"):
+        return "payohada:"
+    try:
+        from sqlalchemy.engine.url import make_url
+
+        base = make_url(url).database
+    except Exception:  # noqa: BLE001 - configuration incomplète : préfixe neutre
+        base = None
+    return f"payohada:{base}:" if base else "payohada:"
+
+
 def cle(*parties: str) -> str:
-    return settings.REDIS_PREFIXE + ":".join(parties)
+    return prefixe_redis() + ":".join(parties)
 
 
 class StockageIndisponible(RuntimeError):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Reprend les fichiers écrits sur disque (ancien dossier `uploads/`) dans le
-stockage objet (RustFS), sous le préfixe de leur cabinet.
+stockage objet S3, sous le préfixe de leur cabinet.
 
 * `uploads/<salarie_id>_<…>`        → cabinets/<cab>/salaries/<salarie_id>/<nom>
 * `uploads/imports/<…>` (imports en cours) → cabinets/<cab>/imports/<nom>,

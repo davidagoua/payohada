@@ -1,8 +1,8 @@
-"""Stockage des fichiers des cabinets (RustFS en production).
+"""Stockage des fichiers des cabinets (S3 externe en production).
 
 Les fichiers sont rangés sous le préfixe de leur cabinet ; seule l'API les
 lit, après contrôle de portée. Ces tests tournent sur le stockage configuré
-par le harnais : dossier jetable, ou RustFS si S3_ENDPOINT_TESTS est défini.
+par le harnais : dossier jetable, ou stockage S3 si S3_ENDPOINT_TESTS est défini.
 """
 import io
 import unittest

@@ -1,13 +1,16 @@
 #!/bin/sh
 # Démarrage du conteneur de l'API :
-# 1. migrations (Alembic) ; un verrou PostgreSQL (alembic/env.py) garantit
-#    qu'une seule instance migre si plusieurs démarrent ensemble ;
+# 1. migrations (Alembic, ./migrer.sh), sauf MIGRATIONS_AU_DEMARRAGE=non :
+#    c'est le cas quand la Console les lance dans une tâche ponctuelle avec un
+#    rôle propriétaire du schéma, l'instance n'ayant que des droits DML ;
 # 2. initialisation idempotente (référentiels de paie, sous-domaines), une
-#    fois, et non dans chaque processus de l'API ;
+#    fois, et non dans chaque processus de l'API (DML uniquement) ;
 # 3. l'API, en WEB_CONCURRENCY processus (2 par défaut).
 set -eu
-echo "[payohada] Migrations de la base (alembic upgrade head)..."
-alembic upgrade head
+case "${MIGRATIONS_AU_DEMARRAGE:-oui}" in
+  non|false|0) echo "[payohada] Migrations laissées à la tâche de migration (MIGRATIONS_AU_DEMARRAGE=non)." ;;
+  *) ./migrer.sh ;;
+esac
 echo "[payohada] Initialisation de la base..."
 python -m app.initialisation
 export INITIALISATION_AU_DEMARRAGE=false

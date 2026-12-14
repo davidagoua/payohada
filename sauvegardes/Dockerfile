@@ -1,5 +1,5 @@
 # Sauvegardes PayOHADA : base PostgreSQL (pg_dump) et fichiers des cabinets
-# (bucket RustFS), chiffrées par rclone (crypt) et envoyées vers un stockage
+# (bucket S3 externe), chiffrées par rclone (crypt) et envoyées vers un stockage
 # S3 externe. Voir docs/exploitation/sauvegardes.md.
 #
 # Image postgres:17 : pg_dump et pg_restore ont la version du serveur.

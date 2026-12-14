@@ -27,6 +27,11 @@ SECRETS_PUBLICS = frozenset({
 class Settings(BaseSettings):
     # Base de données (SQLite par défaut pour le développement)
     DATABASE_URL: str = "sqlite:///./paie.db"
+    #: Connexions SQLAlchemy par processus (API, worker). Avec le PostgreSQL
+    #: mutualisé de la Console, les réduire et/ou passer par un pooler
+    #: (PgBouncer) pour ne pas saturer `max_connections`.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
 
     # Jetons de session — AUCUNE valeur par défaut : à fournir via
     # l'environnement. JWT_SECRET est la clé de signature HS256 : sa fuite
@@ -56,8 +61,10 @@ class Settings(BaseSettings):
     # de débit partagés entre les instances. Vide : stockage en mémoire, réservé
     # au développement et aux tests (une seule instance, perdu au redémarrage).
     REDIS_URL: str = ""
-    #: Préfixe des clés, pour partager une instance Redis entre environnements.
-    REDIS_PREFIXE: str = "payohada:"
+    #: Préfixe des clés Redis. Vide : dérivé du nom de la base PostgreSQL
+    #: (`payohada:<base>:`), pour que plusieurs cabinets partageant le même
+    #: Redis n'écrasent pas leurs sessions ni leurs compteurs de débit.
+    REDIS_PREFIXE: str = ""
 
     # Moteur de calcul de paie (sidecar Go, gRPC). Réseau interne uniquement :
     # le moteur n'est jamais exposé publiquement.
@@ -122,7 +129,7 @@ class Settings(BaseSettings):
     ALLOWED_UPLOAD_EXTENSIONS: str = ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"
 
     # Stockage des fichiers (pièces jointes RH, fichiers d'import).
-    #: Point d'accès S3 (RustFS en production, ex. http://rustfs:9000).
+    #: Point d'accès S3 externe (RustFS mutualisé géré par la Console).
     #: Vide : fichiers écrits sur disque dans STOCKAGE_DOSSIER_LOCAL
     #: (développement, tests).
     S3_ENDPOINT: str = ""

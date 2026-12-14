@@ -154,7 +154,7 @@ app.include_router(api_router)
 # racine (« /auth/... ») : cela dupliquait inutilement la surface d'API.
 
 # Les fichiers des cabinets (pièces jointes RH, imports) sont dans le stockage
-# objet (RustFS, voir app/services/fichiers.py) et servis uniquement par
+# objet S3 externe (voir app/services/fichiers.py) et servis uniquement par
 # GET /api/v1/salaries/documents/{filename}, qui applique le contrôle de portée.
 
 # Documentation statique optionnelle (présente uniquement si le dossier existe)
