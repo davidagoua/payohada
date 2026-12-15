@@ -295,7 +295,8 @@ func SimulerBulletin(r *pb.SimulerBulletinRequest) (*pb.SimulerBulletinResponse,
 		if cible <= 0 {
 			return nil, ErreurSaisie{"Le salaire net cible doit être supérieur à 0."}
 		}
-		baseVal = dichotomie(cible, func(m float64) float64 { return simulerNoyau(r, m).net })
+		// L'acompte se déduit du net négocié : il ne doit pas relever le brut.
+		baseVal = dichotomie(cible, func(m float64) float64 { return simulerNoyau(r, m).net + r.GetAcompte() })
 	case "brut":
 		if cible <= 0 {
 			return nil, ErreurSaisie{"Le salaire brut cible doit être supérieur à 0."}

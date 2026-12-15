@@ -161,3 +161,92 @@ func TestSimulationCibleInvalide(t *testing.T) {
 		t.Fatalf("erreur de saisie attendue, obtenu %v", err)
 	}
 }
+
+// Mode net : l'avantage en nature, compris dans le brut puis retiré du net, ne
+// doit pas faire manquer la cible.
+func TestResolutionNetAvecAvantageEnNature(t *testing.T) {
+	r := bulletinSimple()
+	r.Contrat.ModeCalcul = "net"
+	r.Contrat.SalaireMensuel = 263_600
+	r.AvantagesNature = &pb.AvantagesNatureSaisis{Parametres: &pb.ParametresAvantages{LogementFourni: true, NombrePieces: 3}}
+	res, err := CalculerBulletin(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retenue := 0.0
+	for _, l := range res.Lignes {
+		if l.Code == "RETENUE_AVANTAGES_NATURE" {
+			retenue = l.GetMontantCs()
+		}
+	}
+	if retenue <= 0 {
+		t.Fatal("aucun avantage en nature retenu : le test ne vérifie rien")
+	}
+	if d := res.NetAPayer - 263_600; d < -0.11 || d > 0.11 {
+		t.Fatalf("net %v, attendu 263 600 (avantage %v)", res.NetAPayer, retenue)
+	}
+}
+
+// Mode net : acomptes et autres retenues se déduisent du net négocié sans
+// relever le brut (l'employeur ne les paie pas une seconde fois).
+func TestResolutionNetRetenuesSurSalarie(t *testing.T) {
+	const cible, retenue = 263_600.0, 50_000.0
+	base := func() *pb.CalculerBulletinRequest {
+		r := bulletinSimple()
+		r.Contrat.ModeCalcul = "net"
+		r.Contrat.SalaireMensuel = cible
+		return r
+	}
+	temoin, err := CalculerBulletin(base())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cas := map[string]struct {
+		prepare  func(*pb.CalculerBulletinRequest)
+		retenues float64
+	}{
+		"acompte saisi":  {func(r *pb.CalculerBulletinRequest) { r.AcompteSaisi = retenue }, retenue},
+		"acompte validé": {func(r *pb.CalculerBulletinRequest) { r.AcomptesValides = retenue }, retenue},
+		"autre retenue": {func(r *pb.CalculerBulletinRequest) {
+			r.Options = []*pb.OptionPaie{{Code: "AUTRE_RETENUE", ValeurNumerique: retenue}}
+		}, retenue},
+		"acompte + retenue": {func(r *pb.CalculerBulletinRequest) {
+			r.AcompteSaisi = retenue
+			r.Options = []*pb.OptionPaie{{Code: "AUTRE_RETENUE", ValeurNumerique: retenue}}
+		}, 2 * retenue},
+	}
+	for nom, c := range cas {
+		r := base()
+		c.prepare(r)
+		res, err := CalculerBulletin(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.SalaireBrut != temoin.SalaireBrut {
+			t.Errorf("%s : brut %v, attendu %v", nom, res.SalaireBrut, temoin.SalaireBrut)
+		}
+		if d := res.NetAPayer - (cible - c.retenues); d < -0.11 || d > 0.11 {
+			t.Errorf("%s : net %v, attendu %v", nom, res.NetAPayer, cible-c.retenues)
+		}
+	}
+}
+
+func TestSimulationNetAvecAcompte(t *testing.T) {
+	simuler := func(acompte float64) *pb.SimulerBulletinResponse {
+		res, err := SimulerBulletin(&pb.SimulerBulletinRequest{
+			ModeCalcul: "net", TypeSalaire: "Mensuel", SalaireMensuel: 263_600, Acompte: acompte,
+			SituationMatrimoniale: "Marié", EnfantsCharge: 2,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	sans, avec := simuler(0), simuler(50_000)
+	if avec.SalaireBrut != sans.SalaireBrut {
+		t.Fatalf("brut %v avec acompte, %v sans", avec.SalaireBrut, sans.SalaireBrut)
+	}
+	if d := avec.NetAPayer - 213_600; d < -0.11 || d > 0.11 {
+		t.Fatalf("net %v, attendu 213 600", avec.NetAPayer)
+	}
+}

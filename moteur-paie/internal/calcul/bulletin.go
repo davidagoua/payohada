@@ -462,6 +462,9 @@ func ligneRicf(netImposable, parts, ricf float64) *pb.Ligne {
 
 type optionsNet struct{ gains, retenues float64 }
 
+// ventilerOptions : options qui entrent dans la résolution net → brut. Les
+// sommes récupérées sur le salarié (AUTRE_RETENUE, comme les acomptes et les
+// prêts) en sont exclues : elles se déduisent ensuite du net négocié.
 func ventilerOptions(options []*pb.OptionPaie) optionsNet {
 	var o optionsNet
 	for _, opt := range options {
@@ -471,22 +474,25 @@ func ventilerOptions(options []*pb.OptionPaie) optionsNet {
 			o.retenues += v
 		case opt.GetCode() == "FRAIS_PROFESSIONNELS":
 			o.gains += v
-		case opt.GetCode() == "AUTRE_RETENUE":
-			o.retenues += v
 		}
 	}
 	return o
 }
 
 // netPourBrut : net à payer obtenu pour un montant contractuel donné (sert à
-// la résolution net → brut, sans prêts ni solde de tout compte).
-func netPourBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, acompte, montant float64) float64 {
+// la résolution net → brut, sans solde de tout compte).
+//
+// Les acomptes, prêts et autres retenues sont exclus : ils se déduisent du net
+// négocié. Les compter ferait monter le brut pour les compenser, aux frais de
+// l'employeur. Les avantages en nature, eux, sont retirés comme sur le
+// bulletin final : compris dans le brut, ils sont déjà fournis en nature.
+func netPourBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, montant float64) float64 {
 	c := r.GetContrat()
 	av := evaluerAvantagesNature(r.AvantagesNature, c.GetSalaireMensuel())
 	_, brut := calculerBrut(r, absences, &montant, av)
 	_, cs, _, _ := calculerCotisations(r, brut, assietteCnps(brut, av))
 	opt := ventilerOptions(r.GetOptions())
-	return brut - cs - acompte + c.GetIndemniteTransport() + c.GetDotationTelephonique() + opt.gains - opt.retenues
+	return brut - cs + c.GetIndemniteTransport() + c.GetDotationTelephonique() + opt.gains - opt.retenues - av.GetAvantageImposable()
 }
 
 // CalculerBulletin produit les lignes et totaux d'un bulletin mensuel.
@@ -544,7 +550,7 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 		trouve := false
 		for range 50 {
 			milieu := (bas + haut) / 2.0
-			net := netPourBrut(r, absences, acompte, milieu)
+			net := netPourBrut(r, absences, milieu)
 			if stcCongesBrut > 0 {
 				net += float64(stcCongesBrut * 0.8) // part nette approximative de l'ICP
 			}
