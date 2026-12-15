@@ -153,8 +153,8 @@ def _taux(valeur: Any, pourcentage: bool = True) -> str:
     if not pourcentage:
         return _nombre(nombre)
 
-    pourcent = nombre * 100 if 0 < nombre < 1 else nombre
-    texte = f"{pourcent:.3f}".rstrip("0").rstrip(".")
+    # Les taux sont enregistrés en pourcentage : 0,4 vaut 0,4 %, pas 40 %.
+    texte = f"{nombre:.3f}".rstrip("0").rstrip(".")
     return f"{texte.replace('.', ',')} %"
 
 

@@ -145,8 +145,8 @@ const formatTaux = (v, estPourcentage = true) => {
   const n = Number(v)
   if (!n) return '-'
   if (!estPourcentage) return n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
-  const taux = n > 0 && n < 1 ? n * 100 : n
-  return `${pourcentage(taux)} %`
+  // Les taux sont enregistrés en pourcentage : 0,4 vaut 0,4 %, pas 40 %.
+  return `${pourcentage(n)} %`
 }
 
 const pourcentage = (v) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 3 })
