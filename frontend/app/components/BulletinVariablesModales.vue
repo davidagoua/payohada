@@ -26,10 +26,9 @@ const definirCibles = (contratIds) => {
   cibles.value = [].concat(contratIds)
 }
 
-const acompteActuel = (contratId) => {
-  const ligne = (bulletinsMap.value[contratId]?.lignes || []).find(l => l.code === 'ACOMPTE')
-  return ligne?.montant_cs || 0
-}
+// Part saisie seulement : la ligne ACOMPTE comprend aussi les demandes validées,
+// que le moteur ajoute à chaque calcul.
+const acompteActuel = (contratId) => bulletinsMap.value[contratId]?.acompte_saisi || 0
 
 // Add Heure Supp state
 const hsModalOpen = ref(false)
@@ -480,7 +479,7 @@ onMounted(fetchPlanPaie)
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Montant de l'acompte (FCFA)</label>
             <InputText v-model.number="acompteMontant" type="number" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm font-mono focus:ring-green-500 focus:border-green-500 bg-white" />
-            <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer.</p>
+            <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer. Les demandes d'acompte validées s'ajoutent automatiquement.</p>
             <p v-if="enGroupe" class="text-[10px] text-slate-500 mt-1">Le même montant remplacera l'acompte de chaque salarié sélectionné.</p>
           </div>
         </div>

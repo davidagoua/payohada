@@ -950,7 +950,8 @@ def _save_bulletin(
     cot_salariales: float,
     cot_patronales: float,
     net_a_payer: float,
-    net_imposable: float
+    net_imposable: float,
+    acompte_saisi: float = 0.0,
 ) -> None:
     """Persiste le bulletin, met à jour ses totaux et ajoute les lignes/variables associées."""
     # Garantit l'unicité de (bulletin_id, code) : deux absences de même nature
@@ -982,6 +983,7 @@ def _save_bulletin(
     db.add(var_brut)
     db.add(var_net_payer)
     db.add(var_net_imp)
+    db.add(VariableBulletin(bulletin_id=bulletin.id, code="ACOMPTE_SAISI", libelle="Acompte saisi à la main", valeur=acompte_saisi))
 
     db.commit()
     db.refresh(bulletin)
@@ -1081,7 +1083,8 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
      avantage_nature) = _get_payroll_inputs(db, contrat_id, mois, annee)
 
     # Les acomptes validés s'ajoutent à l'avance éventuellement saisie à la main.
-    acompte = round(float(acompte or 0.0) + _acomptes_valides(
+    acompte_saisi = round(float(acompte or 0.0), 2)
+    acompte = round(acompte_saisi + _acomptes_valides(
         db, contrat.salarie_id, mois, annee
     ), 2)
 
@@ -1340,7 +1343,8 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
         cot_salariales=cot_salariales,
         cot_patronales=cot_patronales,
         net_a_payer=net_a_payer,
-        net_imposable=net_imposable
+        net_imposable=net_imposable,
+        acompte_saisi=acompte_saisi,
     )
 
     return bulletin

@@ -207,13 +207,9 @@ const fetchDetails = async () => {
     // 5. Fetch Bulletin details (includes lines and cumuls)
     bulletin.value = await get(`/bulletins/${route.params.id}`)
 
-    // Find Acompte from lines
-    const acompteLine = (bulletin.value.lignes || []).find(l => l.code === 'ACOMPTE')
-    if (acompteLine) {
-      acompteMontant.value = acompteLine.montant_cs || 0
-    } else {
-      acompteMontant.value = 0
-    }
+    // Part saisie seulement : la ligne ACOMPTE comprend aussi les demandes
+    // validées, que le moteur ajoute à chaque calcul.
+    acompteMontant.value = bulletin.value.acompte_saisi || 0
 
     // 6. Fetch plan de paie items
     planPaieItems.value = await get('/plan-paie') || []
@@ -1492,7 +1488,7 @@ onMounted(() => {
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Montant de l'acompte (FCFA)</label>
               <InputText v-model.number="acompteMontant" type="number" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm font-mono focus:ring-green-500 focus:border-green-500 bg-white" />
-              <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer.</p>
+              <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer. Les demandes d'acompte validées s'ajoutent automatiquement.</p>
             </div>
           </div>
 

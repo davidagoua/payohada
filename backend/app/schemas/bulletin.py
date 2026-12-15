@@ -115,6 +115,9 @@ class BulletinPaieOut(BulletinPaieBase):
     updated_at: datetime
     lignes: List[LigneBulletinPaieOut] = []
     variables_bulletin: List[VariableBulletinOut] = []
+    #: Acompte saisi à la main, à renvoyer tel quel pour un recalcul. La ligne
+    #: ACOMPTE, elle, comprend aussi les demandes d'acompte validées.
+    acompte_saisi: float = 0.0
     cumuls: Optional[BulletinCumuls] = None
     #: « Payé le » : jour de virement du dossier appliqué au mois du bulletin.
     date_versement: Optional[date] = None

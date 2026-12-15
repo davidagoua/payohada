@@ -8,7 +8,7 @@ from sqlalchemy import (
     ForeignKey, Text, Enum, UniqueConstraint, Index, Numeric,
     Date, Table, LargeBinary
 )
-from sqlalchemy.orm import deferred, relationship
+from sqlalchemy.orm import deferred, object_session, relationship
 from sqlalchemy.sql import func
 from app.database import Base
 import calendar
@@ -829,6 +829,30 @@ class BulletinPaie(TimestampMixin, Base):
             return None
         dernier = calendar.monthrange(int(self.annee), int(self.mois))[1]
         return date(int(self.annee), int(self.mois), min(int(jour), dernier))
+
+    @property
+    def acompte_saisi(self) -> float:
+        """Part de l'acompte saisie à la main, hors demandes validées.
+
+        C'est elle qu'un recalcul doit reprendre : la ligne ACOMPTE comprend
+        déjà les demandes validées, que le moteur ajoute à chaque calcul.
+        """
+        for variable in self.variables_bulletin:
+            if variable.code == "ACOMPTE_SAISI":
+                return variable.valeur or 0.0
+
+        # Bulletin calculé avant que cette part soit mémorisée.
+        retenu = sum(l.montant_cs or 0.0 for l in self.lignes if l.code == "ACOMPTE")
+        session = object_session(self)
+        if not retenu or session is None:
+            return retenu
+        valides = session.query(func.coalesce(func.sum(DemandeAcompte.montant), 0.0)).filter(
+            DemandeAcompte.salarie_id == self.contrat.salarie_id,
+            DemandeAcompte.mois == self.mois,
+            DemandeAcompte.annee == str(self.annee),
+            DemandeAcompte.statut == "validee",
+        ).scalar()
+        return round(max(0.0, retenu - float(valides or 0.0)), 2)
 
     __table_args__ = (
         UniqueConstraint("contrat_id", "mois", "annee", name="uq_bulletin_contrat_periode"),
