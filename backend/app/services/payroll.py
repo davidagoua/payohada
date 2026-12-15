@@ -16,6 +16,7 @@ from app.services.avantages_nature import (
 
 from typing import Optional, Sequence
 
+from app.services.conges import est_conge_remunere
 from app.services.transport import Transport, evaluer_transport, libelle_transport, plafond_transport
 
 logger = logging.getLogger(__name__)
@@ -556,7 +557,7 @@ def _calculate_gross_salary(
         montant_deductions_absences += deduction
 
         # If it's a paid vacation ("CONGES" or similar), we add the payment line and deduct it as absence
-        is_conges = "CONGE" in absence.code.upper()
+        is_conges = est_conge_remunere(absence.code)
         if is_conges:
             # Jours/Heures congés pris (positive)
             lignes_bulletin.append(
@@ -1079,6 +1080,25 @@ def _calculate_payslip_raw(
     return net_a_payer
 
 
+#: Acomptes enregistrés parmi les primes : espace entreprise et import Excel.
+CODES_PRIMES_ACOMPTE = ("AVANCE_ACOMPTE", "ACOMPTE")
+
+
+def _separer_acomptes(primes: Sequence[Prime]) -> tuple[list[Prime], float]:
+    """Sépare les vraies primes des acomptes saisis avec elles.
+
+    Un acompte est déjà versé : il se retient sur le net, alors qu'une prime
+    augmente le brut.
+    """
+    gains, acomptes = [], 0.0
+    for prime in primes:
+        if (prime.code or "").strip().upper() in CODES_PRIMES_ACOMPTE:
+            acomptes += abs(prime.montant or 0.0)
+        else:
+            gains.append(prime)
+    return gains, acomptes
+
+
 def _acomptes_valides(db: Session, salarie_id: int, mois: int, annee: int) -> float:
     """Total des acomptes validés par l'entreprise pour la période.
 
@@ -1110,7 +1130,11 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
     (contrat, etab, salarie, absences, heures_sup, primes, options,
      avantage_nature) = _get_payroll_inputs(db, contrat_id, mois, annee)
 
-    # Les acomptes validés s'ajoutent à l'avance éventuellement saisie à la main.
+    primes, acomptes_variables = _separer_acomptes(primes)
+
+    # Les acomptes validés et ceux des variables du mois s'ajoutent à l'avance
+    # éventuellement saisie à la main. Relus à chaque calcul, ils ne sont pas
+    # mémorisés dans `acompte_saisi` : ils seraient retenus deux fois.
     if acompte is None:
         existant = db.query(BulletinPaie).filter(
             BulletinPaie.contrat_id == contrat_id,
@@ -1119,7 +1143,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
         ).first()
         acompte = existant.acompte_saisi if existant else 0.0
     acompte_saisi = round(float(acompte), 2)
-    acompte = round(acompte_saisi + _acomptes_valides(
+    acompte = round(acompte_saisi + acomptes_variables + _acomptes_valides(
         db, contrat.salarie_id, mois, annee
     ), 2)
 

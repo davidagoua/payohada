@@ -112,6 +112,16 @@ def est_conge_paye(code: Optional[str]) -> bool:
     return str(code or "").strip().upper() in CODES_CONGES_PAYES
 
 
+def est_conge_remunere(code: Optional[str]) -> bool:
+    """Vrai si l'absence est payée comme un congé, donc sans perte de salaire.
+
+    Couvre les codes des variables du mois et les motifs libres des fiches
+    salariés (« CONGES_ANNUELS »…). Un congé sans solde reste déduit.
+    """
+    motif = str(code or "").upper()
+    return est_conge_paye(motif) or ("CONGE" in motif and "SANS" not in motif)
+
+
 @dataclass(frozen=True)
 class RepriseConges:
     """Situation des congés reprise de l'ancien logiciel."""

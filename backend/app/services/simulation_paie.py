@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.models.models import Constante
 from app.schemas.bulletin import BulletinCumuls, BulletinCumulRow, LigneSimulationOut, SimulationInput, SimulationOut
+from app.services.conges import est_conge_remunere
 from app.services.payroll import calculer_its, resoudre_brut_et_sursalaire
 from app.services.transport import evaluer_transport, libelle_transport, plafond_transport
 
@@ -79,7 +80,7 @@ def _simuler_noyau(
         deduction = heures_jours_abs * taux_abs
         montant_deductions_absences += deduction
 
-        is_conges = "CONGE" in absence.code.upper()
+        is_conges = est_conge_remunere(absence.code)
         if is_conges:
             lignes.append(
                 LigneSimulationOut(
