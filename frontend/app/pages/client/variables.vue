@@ -43,11 +43,27 @@ const absenceForm = ref({
   nbr_jour_by_user: 1,
   nbr_heure_by_user: 0
 })
+// `libelle` : texte proposé sur le bulletin quand ce type est choisi.
+const TYPES_PRIMES = [
+  { label: 'Prime de rendement / performance', value: 'PRIME_RENDEMENT', libelle: 'Prime de rendement' },
+  { label: 'Indemnité de transport exceptionnelle', value: 'PRIME_TRANSPORT', libelle: 'Indemnité de transport exceptionnelle' },
+  { label: 'Prime de panier / repas', value: 'PRIME_PANIER', libelle: 'Prime de panier' },
+  { label: 'Prime de salissure', value: 'PRIME_SALISSURE', libelle: 'Prime de salissure' },
+  { label: 'Prime exceptionnelle', value: 'PRIME_EXC', libelle: 'Prime exceptionnelle' },
+  { label: 'Gratification / 13e mois', value: 'GRATIFICATION', libelle: 'Gratification / 13e mois' },
+  { label: 'Acompte sur salaire (Déduction)', value: 'AVANCE_ACOMPTE', libelle: 'Acompte sur salaire' }
+]
+const libelleDuType = code => TYPES_PRIMES.find(t => t.value === code)?.libelle || code
 const primeForm = ref({
   code: 'PRIME_RENDEMENT',
   montant: 0,
   libelle: 'Prime de rendement',
   nombre: null
+})
+// Le libellé suit le type de prime, sauf s'il a été personnalisé.
+watch(() => primeForm.value.code, (code, ancien) => {
+  const saisi = (primeForm.value.libelle || '').trim()
+  if (!saisi || saisi === libelleDuType(ancien)) primeForm.value.libelle = libelleDuType(code)
 })
 const transmitNotes = ref('')
 const transmitting = ref(false)
@@ -266,7 +282,7 @@ const submitPrime = async () => {
   const ok = await enregistrerPourCibles('primes', {
     code: primeForm.value.code,
     montant: parseFloat(primeForm.value.montant),
-    libelle: primeForm.value.libelle || primeForm.value.code,
+    libelle: (primeForm.value.libelle || '').trim() || libelleDuType(primeForm.value.code),
     nombre: primeForm.value.code === 'PRIME_PANIER' ? (Number(primeForm.value.nombre) || null) : null
   }, 'Prime')
   if (ok) primeModalOpen.value = false
@@ -869,15 +885,7 @@ const handleImportExcel = async (event) => {
             <Select
               v-model="primeForm.code"
               class="w-full text-xs"
-              :options="[
-                { label: `Prime de rendement / performance`, value: 'PRIME_RENDEMENT' },
-                { label: `Indemnité de transport exceptionnelle`, value: 'PRIME_TRANSPORT' },
-                { label: `Prime de panier / repas`, value: 'PRIME_PANIER' },
-                { label: `Prime de salissure`, value: 'PRIME_SALISSURE' },
-                { label: `Prime exceptionnelle`, value: 'PRIME_EXC' },
-                { label: `Gratification / 13e mois`, value: 'GRATIFICATION' },
-                { label: `Acompte sur salaire (Déduction)`, value: 'AVANCE_ACOMPTE' }
-              ]"
+              :options="TYPES_PRIMES"
               option-label="label"
               option-value="value"
             />
