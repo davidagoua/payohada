@@ -102,6 +102,9 @@ const LIGNES_CUMULS = [
   { libelle: 'Solde de congés disponible', cle: 'conges_solde' }
 ]
 
+//: Report de l'année passée (s'il existe) puis année en cours.
+const congesParAnnee = computed(() => props.bulletin?.cumuls?.conges_par_annee || [])
+
 //: Les lignes de cumuls sont réparties sur deux colonnes, comme dans le PDF.
 const moitieCumuls = computed(() => Math.ceil(LIGNES_CUMULS.length / 2))
 const lignesCumulsGauche = computed(() => LIGNES_CUMULS.slice(0, moitieCumuls.value))
@@ -125,6 +128,9 @@ const formatNombre = (v) => {
   const n = Number(v)
   return n ? n.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '-'
 }
+
+//: Nombre de jours : un solde nul s'écrit « 0 j », pas « - ».
+const formatJours = (v) => `${Number(v || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} j`
 
 /**
  * Met en forme la colonne « Taux ».
@@ -380,6 +386,24 @@ const categorieEchelon = computed(() => {
           </tr>
         </tbody>
       </table>
+      <table v-if="congesParAnnee.length" class="conges-annees">
+        <thead>
+          <tr>
+            <th class="col-libelle">Cumul des congés payés</th>
+            <th>Droits</th>
+            <th>Pris</th>
+            <th>Solde</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="periode in congesParAnnee" :key="periode.libelle">
+            <td>{{ periode.libelle }}</td>
+            <td class="mono">{{ formatJours(periode.droits) }}</td>
+            <td class="mono">{{ formatJours(periode.pris) }}</td>
+            <td class="mono fort">{{ formatJours(periode.solde) }}</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
     <!-- ═══════════ CONGÉS ET SIGNATURES ═══════════ -->
@@ -549,6 +573,7 @@ const categorieEchelon = computed(() => {
 .cadre-cumuls thead th { background: #f0f0f0; text-align: center; }
 .cadre-cumuls td:not(:first-child) { text-align: right; width: 32mm; }
 .cadre-cumuls .col-libelle { text-align: left; }
+.conges-annees { margin-top: 1mm; }
 /* Cellule de remplissage lorsque la colonne de droite n'a plus de ligne. */
 .cadre-cumuls .cumul-vide { border: 0; background: transparent; }
 

@@ -88,6 +88,13 @@ class BulletinCumulRow(BaseModel):
     conges_pris: Optional[float] = 0.0
     conges_solde: Optional[float] = 0.0
 
+class BulletinCongesAnnee(BaseModel):
+    """Congés d'une période : report des années passées ou année en cours."""
+    libelle: str
+    droits: float
+    pris: float
+    solde: float
+
 class BulletinCumuls(BaseModel):
     mensuel: BulletinCumulRow
     annuel: BulletinCumulRow
@@ -97,6 +104,8 @@ class BulletinCumuls(BaseModel):
     mois_anciennete: Optional[int] = None
     debut_anciennete: Optional[str] = None
     periode_avant_contrat: bool = False
+    #: Report de l'année passée (s'il existe), puis année en cours.
+    conges_par_annee: List[BulletinCongesAnnee] = []
 
 class BulletinPaieOut(BulletinPaieBase):
     id: int

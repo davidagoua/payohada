@@ -1148,6 +1148,17 @@ onMounted(() => {
               <span>Pris ce mois :</span>
               <span class="font-bold text-slate-900">{{ bulletin.cumuls?.mensuel?.conges_pris?.toFixed(2) }} j</span>
             </div>
+            <div
+              v-for="periode in bulletin.cumuls?.conges_par_annee || []"
+              :key="periode.libelle"
+              class="flex justify-between font-mono font-semibold border-t border-slate-100 pt-1.5"
+            >
+              <span>{{ periode.libelle }} :</span>
+              <span class="text-right">
+                {{ periode.droits.toFixed(2) }} − {{ periode.pris.toFixed(2) }} pris =
+                <span class="font-bold text-slate-900">{{ periode.solde.toFixed(2) }} j</span>
+              </span>
+            </div>
             <div class="flex justify-between font-mono border-t border-slate-200 pt-1.5 font-semibold">
               <span>Solde disponible :</span>
               <span class="font-bold text-green-700 text-sm">{{ bulletin.cumuls?.mensuel?.conges_solde?.toFixed(2) }} jours</span>
