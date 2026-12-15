@@ -10,7 +10,10 @@
     # Route all requests starting with /api/ to the backend container,
     # stripping the /api prefix before forwarding.
     handle /api/* {
-        reverse_proxy backend:8000
+        reverse_proxy backend:8000 {
+            # Relaie sans tampon les réponses en flux (assistant).
+            flush_interval -1
+        }
     }
 
     # Serve static files and fallback to index.html for client-side routing (SPA)

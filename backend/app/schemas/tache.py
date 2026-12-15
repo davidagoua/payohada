@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -11,7 +11,7 @@ class TacheOut(BaseModel):
     id: str
     type: str
     libelle: str
-    statut: str  # en_attente | en_cours | terminee | echouee
+    statut: Literal["en_attente", "en_cours", "terminee", "echouee"]
     dossier_id: Optional[int] = None
     progression: int = 0
     total: int = 0

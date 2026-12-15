@@ -5,21 +5,11 @@
  * avancement sur `/taches/{id}` jusqu'à ce qu'elle soit terminée ou en échec.
  */
 
-export type StatutTache = 'en_attente' | 'en_cours' | 'terminee' | 'echouee'
+import type { Schema } from '~/types/schemas'
 
-export interface Tache {
-  id: string
-  type: string
-  libelle: string
-  statut: StatutTache
-  dossier_id: number | null
-  progression: number
-  total: number
-  message: string | null
-  resultat: Record<string, unknown> | null
-  erreur: string | null
-  fichier_nom: string | null
-}
+/** Tâche telle que renvoyée par l'API (type généré depuis l'OpenAPI). */
+export type Tache = Schema<'TacheOut'>
+export type StatutTache = Tache['statut']
 
 /** Erreur d'une tâche qui s'est terminée en échec (message destiné à l'utilisateur). */
 export class TacheEchouee extends Error {

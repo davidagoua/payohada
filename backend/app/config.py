@@ -151,6 +151,16 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "noreply@payohada.com"
     EMAIL_FROM_NAME: str = "payohada Paie"
 
+    #: Assistant (chatbot) : webhook n8n appelé par l'API, jamais par le
+    #: navigateur. Vide : assistant indisponible.
+    ASSISTANT_WEBHOOK_URL: str = ""
+    #: Secret facultatif envoyé à n8n dans l'en-tête `X-Payohada-Secret`
+    #: (authentification « Header Auth » du nœud Webhook).
+    ASSISTANT_WEBHOOK_SECRET: str = ""
+    ASSISTANT_TIMEOUT: int = 60
+    ASSISTANT_MESSAGES_PAR_MINUTE: int = 10
+    ASSISTANT_MESSAGES_PAR_JOUR: int = 200
+
     #: Clé partagée avec la Console : protège les routes `/api/v1/internal/*`
     #: (en-tête `X-Service-Key`). Vide : ces routes sont désactivées (404).
     INTERNAL_SERVICE_KEY: str = ""

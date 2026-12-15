@@ -7,7 +7,6 @@ import PayohadaTheme from './app/theme/payohada'
 // `${apiBase}/api/v1/...` : ce doublon renvoyait un 404 sur les exports.
 const apiBase = process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8000'
 const bugsinkDsn = process.env.NUXT_PUBLIC_BUGSINK_DSN || ''
-const n8nChatWebhook = process.env.NUXT_PUBLIC_N8N_CHAT_WEBHOOK || ''
 
 /** Extrait l'origine d'une URL sans faire échouer la configuration si elle est malformée. */
 const origine = (url: string): string => {
@@ -21,10 +20,9 @@ const origine = (url: string): string => {
 
 const apiOrigin = origine(apiBase)
 const bugsinkOrigin = origine(bugsinkDsn)
-const n8nOrigin = origine(n8nChatWebhook)
 
 // Origines autorisées pour les appels sortants. Les services externes
-// (journalisation d'erreurs, chatbot) ne sont inclus que s'ils sont
+// (journalisation d'erreurs) ne sont inclus que s'ils sont
 // effectivement configurés : plus aucune URL n'est codée en dur.
 const connectSrc = [
   '\'self\'',
@@ -33,8 +31,7 @@ const connectSrc = [
   // sous-chemins (`/api/v1` ne couvre pas `/api/v1/dossiers`).
   apiOrigin || apiBase,
   'http://localhost:8000',
-  bugsinkOrigin,
-  n8nOrigin
+  bugsinkOrigin
 ].filter(Boolean)
 
 export default defineNuxtConfig({
@@ -69,8 +66,7 @@ export default defineNuxtConfig({
       apiBase,
       bugsinkDsn,
       //: Étiquette d'environnement jointe aux événements d'erreur.
-      bugsinkEnvironment: process.env.NUXT_PUBLIC_BUGSINK_ENVIRONMENT || 'production',
-      n8nChatWebhook
+      bugsinkEnvironment: process.env.NUXT_PUBLIC_BUGSINK_ENVIRONMENT || 'production'
     }
   },
 
@@ -114,6 +110,7 @@ export default defineNuxtConfig({
         apply: 'Appliquer',
         choose: 'Choisir',
         upload: 'Envoyer',
+        fileSizeTypes: ['o', 'Ko', 'Mo', 'Go', 'To', 'Po', 'Eo', 'Zo', 'Yo'],
         dayNames: ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'],
         dayNamesShort: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'],
         dayNamesMin: ['D', 'L', 'M', 'M', 'J', 'V', 'S'],

@@ -35,7 +35,7 @@ export function useRessourceRh<F extends Record<string, unknown>>(options: Optio
   const form = ref<F>(options.formVide())
 
   const recharger = async () => {
-    liste.value = (await get(`/salaries/${salarieId}/${collection}`)) || []
+    liste.value = ((await get(`/salaries/${salarieId}/${collection}`)) as ElementRh[] | null) || []
   }
 
   const reinitialiser = () => {

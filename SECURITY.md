@@ -23,7 +23,7 @@ L'ordre des étapes est important : révoquer d'abord, purger ensuite.
 | Mot de passe PostgreSQL | `ALTER USER <user> WITH PASSWORD '<nouveau>';` puis mettre à jour `DATABASE_URL`. |
 | `SUPABASE_ANON_KEY` / `SERVICE_ROLE_KEY` | Régénérer les clés API Supabase. |
 | `SMTP_PASSWORD` | Régénérer le mot de passe du compte d'envoi. |
-| `BUGSINK_DSN` / `NUXT_PUBLIC_N8N_CHAT_WEBHOOK` | Recréer le projet / changer l'URL du webhook (il était public et sans authentification). |
+| `BUGSINK_DSN` / ancien `NUXT_PUBLIC_N8N_CHAT_WEBHOOK` | Recréer le projet / changer l'URL du webhook (il était public et sans authentification). Le webhook est désormais appelé par l'API seule (`ASSISTANT_WEBHOOK_URL`) : lui donner une nouvelle URL et un `ASSISTANT_WEBHOOK_SECRET`. |
 
 Générer un secret solide :
 

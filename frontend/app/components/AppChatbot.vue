@@ -10,8 +10,10 @@ const {
   toggleChat,
   closeChat,
   clearHistory,
-  sendMessage
+  sendMessage,
+  verifierDisponibilite
 } = useChatbot()
+const { user } = useAuth()
 
 // Contexte actif de l'application (Dossier / Établissement courant)
 const currentDossier = useState<Record<string, unknown> | null>('current-dossier', () => null)
@@ -32,6 +34,9 @@ const suggestedPrompts = [
 onMounted(() => {
   initChat()
 })
+
+// Disponibilité réservée aux comptes connectés : revérifiée à chaque changement de session.
+watch(() => user.value?.id, () => verifierDisponibilite())
 
 const scrollToBottom = async () => {
   await nextTick()

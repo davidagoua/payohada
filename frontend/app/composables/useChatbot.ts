@@ -17,12 +17,17 @@ const DEFAULT_WELCOME_MESSAGE: ChatMessage = {
   status: 'complete'
 }
 
+/** Identifiant de conversation : lettres, chiffres, `_` et `-` (format exigé par l'API). */
+const nouvelleConversation = () => `c${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+
 export const useChatbot = () => {
   const config = useRuntimeConfig()
-  // Aucune URL de repli codée en dur : si le webhook n'est pas configuré, le
-  // chatbot est simplement indisponible (cf. `isConfigured`).
-  const webhookUrl = computed(() => (config.public.n8nChatWebhook as string) || '')
-  const isConfigured = computed(() => !!webhookUrl.value)
+  // Résolus à l'appel du composable (contexte de setup), pas dans les callbacks.
+  const { user, jetonValide, rafraichir } = useAuth()
+  // L'assistant passe par l'API (`/assistant/*`) : authentification, quota
+  // par compte, et l'URL du webhook n8n n'est jamais exposée au navigateur.
+  // Disponibilité donnée par l'API ; masqué tant qu'elle n'a pas répondu.
+  const isConfigured = useState<boolean>('chatbot_disponible', () => false)
 
   const isOpen = useState<boolean>('chatbot_is_open', () => false)
   const isMinimized = useState<boolean>('chatbot_is_minimized', () => false)
@@ -31,13 +36,40 @@ export const useChatbot = () => {
   const sessionId = useState<string>('chatbot_session_id', () => '')
 
   // Initialise session et historique depuis le localStorage côté client
+  const url = (chemin: string) => `${resoudreApiBase(config.public.apiBase)}/assistant${chemin}`
+
+  /** Appel authentifié ; renouvelle la session une fois sur 401. */
+  const appeler = async (chemin: string, init: RequestInit = {}): Promise<Response> => {
+    const essai = async () => fetch(url(chemin), {
+      ...init,
+      headers: { ...(init.headers || {}), Authorization: `Bearer ${await jetonValide()}` }
+    })
+    let reponse = await essai()
+    if (reponse.status === 401 && await rafraichir()) reponse = await essai()
+    return reponse
+  }
+
+  const verifierDisponibilite = async () => {
+    if (!user.value) {
+      isConfigured.value = false
+      return
+    }
+    try {
+      const reponse = await appeler('/etat')
+      isConfigured.value = reponse.ok && (await reponse.json()).disponible === true
+    } catch {
+      isConfigured.value = false
+    }
+  }
+
   const initChat = () => {
     if (import.meta.server) return
+    verifierDisponibilite()
 
-    // Session ID
+    // Identifiant de conversation (les anciens identifiants n8n sont remplacés)
     let savedSession = localStorage.getItem(STORAGE_KEY_SESSION)
-    if (!savedSession) {
-      savedSession = `payohada_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+    if (!savedSession || !/^[A-Za-z0-9_-]{1,64}$/.test(savedSession)) {
+      savedSession = nouvelleConversation()
       localStorage.setItem(STORAGE_KEY_SESSION, savedSession)
     }
     sessionId.value = savedSession
@@ -86,7 +118,7 @@ export const useChatbot = () => {
 
   const clearHistory = () => {
     if (import.meta.server) return
-    const newSession = `payohada_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
+    const newSession = nouvelleConversation()
     sessionId.value = newSession
     localStorage.setItem(STORAGE_KEY_SESSION, newSession)
     messages.value = [{
@@ -133,20 +165,22 @@ export const useChatbot = () => {
     }
 
     try {
-      const response = await fetch(webhookUrl.value, {
+      const response = await appeler('/messages', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          action: 'sendMessage',
-          chatInput: trimmed,
-          sessionId: sessionId.value
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: trimmed, conversation: sessionId.value })
       })
 
       if (!response.ok) {
-        throw new Error(`Erreur HTTP: ${response.status} ${response.statusText}`)
+        // Message de l'API (quota atteint, assistant indisponible…)
+        let detail = `Erreur HTTP ${response.status}`
+        try {
+          const corps = await response.json()
+          if (typeof corps?.detail === 'string') detail = corps.detail
+        } catch {
+          // corps non JSON
+        }
+        throw new Error(detail)
       }
 
       if (!response.body) {
@@ -161,7 +195,7 @@ export const useChatbot = () => {
         return
       }
 
-      // Lecture du flux en streaming (NDJSON de n8n)
+      // Lecture du flux en streaming (NDJSON de n8n, relayé tel quel par l'API)
       const reader = response.body.getReader()
       const decoder = new TextDecoder('utf-8')
       let buffer = ''
@@ -223,11 +257,11 @@ export const useChatbot = () => {
         target.status = 'complete'
       }
     } catch (err: unknown) {
-      console.error('Erreur chatbot n8n:', err)
+      console.error('Erreur assistant :', err)
       const target = messages.value.find(m => m.id === botMsgId)
       if (target) {
         const errorMsg = err instanceof Error ? err.message : 'Erreur réseau'
-        target.content = `Une erreur s'est produite lors de la communication avec l'assistant (${errorMsg}). Veuillez vérifier que le workflow n8n est actif.`
+        target.content = `Une erreur s'est produite lors de la communication avec l'assistant : ${errorMsg}`
         target.status = 'error'
       }
     } finally {
@@ -244,6 +278,7 @@ export const useChatbot = () => {
     messages,
     sessionId,
     initChat,
+    verifierDisponibilite,
     toggleChat,
     openChat,
     closeChat,

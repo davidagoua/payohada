@@ -84,6 +84,11 @@ jobs:
       - name: Vérifier la compilation
         run: python -m compileall -q app
 
+      - name: Schéma OpenAPI à jour (frontend/openapi.json)
+        env:
+          JWT_SECRET: secret-de-ci-uniquement
+        run: python exporter_openapi.py --verifier
+
       - name: Lancer les tests
         env:
           JWT_SECRET: secret-de-ci-uniquement
@@ -114,10 +119,16 @@ jobs:
       - name: Installer les dépendances
         run: bun install --frozen-lockfile
 
+      - name: Types de l'API à jour (app/types/api.d.ts)
+        run: bun run types:api:verifier
+
       - name: Tests de la logique de navigation par rôle
         run: node scripts/test-auth-navigation.mjs
 
-      - name: Build (typecheck via vue-tsc inclus dans nuxt build)
+      - name: Typecheck (vue-tsc)
+        run: bun run typecheck
+
+      - name: Build
         env:
           NUXT_PUBLIC_API_BASE: http://localhost:8000/api/v1
         run: bun run build

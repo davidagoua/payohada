@@ -18,7 +18,7 @@ from app.routers import (
     modes_paiement, declarations_cnps, declarations_annuelles, sante, taches,
 )
 from app.initialisation import initialiser
-from app.routers import internal
+from app.routers import assistant, internal
 from app.services.audit import MiddlewareAudit
 
 logger = logging.getLogger("app")
@@ -152,6 +152,7 @@ api_router.include_router(declarations_cnps.router)
 api_router.include_router(declarations_annuelles.router)
 api_router.include_router(sante.router)
 api_router.include_router(taches.router)
+api_router.include_router(assistant.router)
 api_router.include_router(internal.router)
 
 app.include_router(api_router)

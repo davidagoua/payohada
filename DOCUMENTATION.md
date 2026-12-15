@@ -120,6 +120,21 @@ bun install
 bun run dev              # Lance le serveur sur http://localhost:3000
 ```
 
+### Types de l'API (frontend)
+
+Les types TypeScript des réponses et requêtes de l'API sont **générés** depuis
+son schéma OpenAPI, versionné dans `frontend/openapi.json` :
+
+```bash
+python backend/exporter_openapi.py   # après toute modification de l'API
+cd frontend && bun run types:api     # régénère app/types/api.d.ts
+```
+
+Dans le code : `import type { Schema } from '~/types/schemas'` puis
+`Schema<'TacheOut'>`. Ne jamais modifier `api.d.ts` à la main. La CI échoue si
+l'un des deux fichiers n'est pas à jour, et lance le contrôle des types
+(`bun run typecheck`).
+
 ##  Configuration
 
 ### Variables d'environnement Backend (`backend/.env`)
@@ -198,7 +213,7 @@ Points d'attention :
 - `NUXT_PUBLIC_API_BASE` : URL de base de l'API, **préfixe `/api/v1` inclus**
   (ex: `http://localhost:8000/api/v1`).
 - `NUXT_PUBLIC_BUGSINK_DSN` : facultatif (télémétrie d'erreurs).
-- `NUXT_PUBLIC_N8N_CHAT_WEBHOOK` : facultatif ; si vide, le chatbot est masqué.
+- Assistant (chatbot) : `ASSISTANT_WEBHOOK_URL` côté **backend** (facultatif ; vide = assistant masqué). Le navigateur appelle `/api/v1/assistant/messages` ; l'API vérifie la session, applique un quota par compte (`ASSISTANT_MESSAGES_PAR_MINUTE`, `ASSISTANT_MESSAGES_PAR_JOUR`) et relaie le flux de n8n. L'URL du webhook n'est plus publiée dans le frontend ; protéger le webhook avec `ASSISTANT_WEBHOOK_SECRET` (en-tête `X-Payohada-Secret`, « Header Auth » dans n8n).
 
 > ⚠️ **Sécurité** : les secrets de ce projet ont été exposés dans l'historique
 > Git. La rotation est décrite dans [`SECURITY.md`](SECURITY.md) et doit être
@@ -432,6 +447,16 @@ de la documentation OpenAPI.
 `GET /api/v1/health` est un alias de `GET /api/v1/sante` (contrôle de santé de
 la Console).
 
+### Assistant (`/api/v1/assistant`)
+
+| Méthode | Endpoint | Rôle |
+|---|---|---|
+| `GET` | `/api/v1/assistant/etat` | `{"disponible": bool}` : l'assistant est-il configuré (`ASSISTANT_WEBHOOK_URL`) ? |
+| `POST` | `/api/v1/assistant/messages` | `{"message", "conversation"}` → réponse de n8n relayée en flux (NDJSON). Authentification requise ; quota par compte (429) ; 503 si non configuré, 502 si n8n est en erreur. |
+
+L'identifiant de conversation transmis à n8n est préfixé par celui du compte
+(`u<id>_…`) : chaque utilisateur a sa propre mémoire de conversation.
+
 ### Journal d'audit
 
 Table `journal_audit` : qui (compte ou `console`), quoi (`action`, objet),
@@ -532,6 +557,18 @@ partagé. Chaque instance dispose de son propre secret `JWT_SECRET`.
 ---
 
 ##  Changelog
+
+### [Unreleased] — Frontend : types générés, pages découpées, assistant via l'API
+
+#### Changed
+- **Assistant** : le navigateur appelle `/api/v1/assistant/messages` ; l'API vérifie la session, applique un quota par compte et relaie le flux de n8n. `NUXT_PUBLIC_N8N_CHAT_WEBHOOK` est supprimée (plus d'URL de webhook publiée dans le frontend ni dans la CSP) ; remplacée côté backend par `ASSISTANT_WEBHOOK_URL` et `ASSISTANT_WEBHOOK_SECRET`. Caddy relaie les réponses en flux sans tampon.
+- **Types TypeScript générés depuis l'OpenAPI** (`frontend/openapi.json` → `app/types/api.d.ts`), contrôlés en CI avec le typecheck. Premier usage : les tâches de fond (`statut` typé côté API).
+- **Pages découpées** : bulletin (fiche imprimable, variables actives, saisie), dossier (onglets départements, accès client, gestionnaires), bulletins (variables Excel, synthèse), contrat (départ et solde de tout compte) passent dans des composants dédiés (`components/bulletin`, `dossier`, `contrat`).
+
+#### Fixed
+- Fiche contrat : « Calculer un bulletin » et « Déclaration rapide » de départ échouaient (`post` non importé).
+- Déclaration rapide de départ : codes de motif obsolètes (10, 20…) refusés par l'API ; elle reprend la liste officielle partagée avec la page de départ.
+- Deux erreurs de typage préexistantes (locale PrimeVue, ressources RH) corrigées : `bun run typecheck` passe.
 
 ### [Unreleased] — Services mutualisés gérés par la Console
 

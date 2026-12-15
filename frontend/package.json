@@ -11,7 +11,9 @@
     "generate": "nuxt generate",
     "typecheck": "nuxt typecheck",
     "test:auth": "node scripts/test-auth-navigation.mjs",
-    "test": "npm run test:auth"
+    "test": "npm run test:auth",
+    "types:api": "openapi-typescript openapi.json -o app/types/api.d.ts",
+    "types:api:verifier": "openapi-typescript openapi.json -o app/types/api.d.ts --check"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.111",
@@ -32,6 +34,7 @@
     "@nuxt/eslint": "^1.15.2",
     "@types/node": "^26.1.1",
     "eslint": "^10.4.1",
+    "openapi-typescript": "7",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.3.3"
   },

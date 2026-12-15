@@ -24,23 +24,21 @@ logger = logging.getLogger(__name__)
 
 
 class SlidingWindowRateLimiter:
-    def __init__(self, nom: str, max_attempts: int, window_seconds: int):
+    def __init__(self, nom: str, max_attempts: int, window_seconds: int, message: str | None = None):
         #: Nom du limiteur : espace de clés distinct dans Redis.
         self.nom = nom
+        #: Début du message de la 429 (« Réessayez dans N secondes. » suit).
+        self.message = message or "Trop de tentatives de connexion."
         self.max_attempts = max_attempts
         self.window_seconds = window_seconds
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _refuser(attente: float) -> None:
+    def _refuser(self, attente: float) -> None:
         retry_after = int(attente) + 1
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                "Trop de tentatives de connexion. "
-                f"Réessayez dans {retry_after} secondes."
-            ),
+            detail=f"{self.message} Réessayez dans {retry_after} secondes.",
             headers={"Retry-After": str(retry_after)},
         )
 
@@ -139,6 +137,21 @@ reset_token_limiter = SlidingWindowRateLimiter(
     window_seconds=900,
 )
 
+#: Assistant (chatbot) : par compte, une rafale courte et un plafond journalier,
+#: chaque message coûtant un appel au modèle de langage.
+assistant_minute_limiter = SlidingWindowRateLimiter(
+    "assistant-minute",
+    max_attempts=settings.ASSISTANT_MESSAGES_PAR_MINUTE,
+    window_seconds=60,
+    message="Trop de messages envoyés à l'assistant.",
+)
+assistant_jour_limiter = SlidingWindowRateLimiter(
+    "assistant-jour",
+    max_attempts=settings.ASSISTANT_MESSAGES_PAR_JOUR,
+    window_seconds=86400,
+    message="Quota journalier de l'assistant atteint.",
+)
+
 # Compatibilité avec les imports existants.
 login_rate_limiter = compte_rate_limiter
 
@@ -150,6 +163,8 @@ TOUS_LES_LIMITEURS = (
     reinitialisation_compte_limiter,
     reinitialisation_ip_limiter,
     reset_token_limiter,
+    assistant_minute_limiter,
+    assistant_jour_limiter,
 )
 
 

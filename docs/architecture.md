@@ -228,6 +228,11 @@ cd backend && .venv/bin/python -m app.taches.worker
 cd frontend && bun dev
 ```
 
+Le frontend tire ses types de l'API du schéma OpenAPI versionné
+(`frontend/openapi.json`) : après une modification de l'API, lancer
+`python backend/exporter_openapi.py` puis `bun run types:api` dans `frontend/`
+(contrôlé en CI).
+
 Les tests backend compilent et démarrent eux-mêmes le moteur :
 
 ```bash
