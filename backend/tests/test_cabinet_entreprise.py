@@ -1,15 +1,21 @@
 """Cabinet de type « entreprise » : une société qui gère elle-même sa paie.
 
 C'est un cabinet (mêmes droits de paie) limité à une seule société, créée
-avec le compte par l'administrateur plateforme. Ses membres arrivent
+avec le compte lorsque la Console crée le propriétaire. Ses membres arrivent
 directement sur l'établissement.
 """
 import unittest
+from unittest import mock
 
 from tests.base import (
     API, SessionLocal, auth_headers, client, make_tenant, make_user, reset_database,
 )
+from app.config import settings
 from app.models import models as M
+from app.services.comptes_cabinet import creer_compte_cabinet
+from app.services.permissions import creer_societe_entreprise
+
+CLE = "cle-de-service-des-tests-0123456789abcdef"
 
 MDP = "MotDePasse!2026"
 EMAIL = "direction@entreprise-test.ci"
@@ -19,21 +25,20 @@ class CabinetEntrepriseTests(unittest.TestCase):
     def setUp(self):
         reset_database()
         self.db = SessionLocal()
-        self.admin = make_user(self.db, "plateforme@payohada.ci", role="cabinet", is_admin=True)
+        cle = mock.patch.object(settings, "INTERNAL_SERVICE_KEY", CLE)
+        cle.start()
+        self.addCleanup(cle.stop)
 
     def tearDown(self):
         self.db.close()
 
     def _creer(self, type_cabinet="entreprise", email=EMAIL, nom="Boulangerie Kouassi"):
         return client.post(
-            f"{API}/platform/cabinets",
-            headers=auth_headers(self.admin),
+            f"{API}/internal/proprietaire",
+            headers={"X-Service-Key": CLE},
             json={
-                "cabinet_nom": nom,
-                "type_cabinet": type_cabinet,
-                "administrateur": {
-                    "prenom": "Awa", "nom": "Kouassi", "email": email, "password": MDP,
-                },
+                "cabinet_nom": nom, "type_cabinet": type_cabinet,
+                "prenom": "Awa", "nom": "Kouassi", "email": email, "mot_de_passe_initial": MDP,
             },
         )
 
@@ -54,7 +59,6 @@ class CabinetEntrepriseTests(unittest.TestCase):
         r = self._creer()
         self.assertEqual(r.status_code, 201, r.text[:500])
         self.assertEqual(r.json()["type_cabinet"], "entreprise")
-        self.assertEqual(r.json()["dossiers"], 1)
 
         proprietaire = self._compte()
         self.assertEqual(proprietaire.role, "cabinet")
@@ -72,8 +76,14 @@ class CabinetEntrepriseTests(unittest.TestCase):
         self.assertEqual(etab.raison_sociale, nom)
 
     def test_deux_entreprises_ont_des_codes_de_dossier_distincts(self):
+        # Bases reprises de l'ancienne plateforme : plusieurs cabinets par base.
         self.assertEqual(self._creer().status_code, 201)
-        self.assertEqual(self._creer(email="rh@autre-entreprise.ci", nom="Autre").status_code, 201)
+        autre = creer_compte_cabinet(
+            self.db, email="rh@autre-entreprise.ci", prenom="R", nom="H", mot_de_passe_initial=MDP,
+            cabinet_owner_id=None, cabinet_nom="Autre", type_cabinet="entreprise",
+        )
+        creer_societe_entreprise(self.db, autre)
+        self.db.commit()
         codes = [d.code for d in self.db.query(M.Dossier).all()]
         self.assertEqual(len(codes), len(set(codes)))
 
@@ -133,8 +143,6 @@ class CabinetEntrepriseTests(unittest.TestCase):
         client_compte = make_user(self.db, "client@exemple.ci", role="client")
         moi = client.get(f"{API}/auth/me", headers=auth_headers(client_compte)).json()
         self.assertIsNone(moi["type_cabinet"])
-        moi_admin = client.get(f"{API}/auth/me", headers=auth_headers(self.admin)).json()
-        self.assertIsNone(moi_admin["type_cabinet"])
 
     # ─── Une seule société ─────────────────────────────────
 

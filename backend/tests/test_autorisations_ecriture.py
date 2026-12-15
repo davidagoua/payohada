@@ -44,15 +44,11 @@ class AutorisationsEcritureTests(unittest.TestCase):
             self.db, "client-autorisations@exemple.ci", role="client",
             dossier_id=self.dossier.id,
         )
-        self.compte_admin = make_user(
-            self.db, "admin-autorisations@exemple.ci", role="cabinet", is_admin=True,
-        )
         self.db.commit()
 
         self.entetes_salarie = auth_headers(self.compte_salarie)
         self.entetes_client = auth_headers(self.compte_client)
         self.entetes_cabinet = auth_headers(self.t["user"])
-        self.entetes_admin = auth_headers(self.compte_admin)
 
     def tearDown(self):
         self.db.close()
@@ -319,16 +315,6 @@ class AutorisationsEcritureTests(unittest.TestCase):
         self.db.refresh(self.contrat)
         self.assertAlmostEqual(self.contrat.salaire_mensuel, 350_000.0, places=2)
 
-    def test_l_admin_plateforme_n_accede_pas_aux_salaries(self):
-        """L'administrateur plateforme gère le SaaS, pas la paie des cabinets."""
-        r = client.put(
-            f"{API}/salaries/{self.salarie.id}", headers=self.entetes_admin,
-            json={"enfants_charge": 3},
-        )
-        self.assertEqual(r.status_code, 403, r.text[:200])
-        r = client.get(f"{API}/salaries/{self.salarie.id}", headers=self.entetes_admin)
-        self.assertEqual(r.status_code, 403, r.text[:200])
-
     def test_le_salarie_conserve_l_acces_en_lecture(self):
         """La restriction porte sur l'écriture : consulter reste permis."""
         r = client.get(f"{API}/contrats/{self.contrat.id}",
@@ -390,7 +376,7 @@ class InvariantAutorisationsTests(unittest.TestCase):
                     continue
                 if not any(
                     garde in bloc
-                    for garde in ("require_staff", "require_admin", "is_admin")
+                    for garde in ("require_staff", "is_staff(")
                 ):
                     fautives.append(f"{fichier.name} {methode} {chemin}")
 

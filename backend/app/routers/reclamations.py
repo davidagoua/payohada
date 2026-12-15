@@ -74,9 +74,6 @@ def list_reclamations(
             .join(BulletinPaie, BulletinPaie.id == Reclamation.bulletin_id)\
             .filter(BulletinPaie.dossier_id == current_user.dossier_id)\
             .order_by(Reclamation.created_at.desc()).all()
-    elif current_user.is_admin:
-        # L'administrateur plateforme n'accède pas aux bulletins des cabinets.
-        reclamations = []
     else:
         # Gestionnaires : réclamations liées aux dossiers qu'ils possèdent
         reclamations = db.query(Reclamation)\

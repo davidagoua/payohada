@@ -44,9 +44,8 @@ export interface paths {
          * Modifier Utilisateur
          * @description Change le rôle et/ou l'état d'activation d'un membre du cabinet.
          *
-         *     Garde-fous : on ne modifie pas son propre compte, un administrateur
-         *     plateforme n'est modifiable que par un autre administrateur plateforme, et
-         *     le propriétaire du cabinet ne peut être ni rétrogradé ni désactivé.
+         *     Garde-fous : on ne modifie pas son propre compte, et le propriétaire du
+         *     cabinet ne peut être ni rétrogradé ni désactivé.
          */
         put: operations["modifier_utilisateur_api_v1_admin_utilisateurs__user_id__put"];
         post?: never;
@@ -119,11 +118,10 @@ export interface paths {
         };
         /**
          * Espace Courant
-         * @description Espace désigné par l'adresse (sans authentification), pour la page de connexion.
+         * @description Cabinet de l'instance (sans authentification), pour la page de connexion.
          *
-         *     `local` : cloisonnement inactif ; `plateforme` : domaine principal ;
-         *     `cabinet` : sous-domaine d'un cabinet, dont le nom est renvoyé. Un
-         *     sous-domaine sans cabinet répond 404.
+         *     Une instance sert un seul cabinet : son nom et son type (cabinet ou
+         *     entreprise) ; `null` tant que la Console n'a pas créé le propriétaire.
          */
         get: operations["espace_courant_api_v1_auth_espace_get"];
         put?: never;
@@ -276,28 +274,6 @@ export interface paths {
         get: operations["valider_jeton_reinitialisation_api_v1_auth_reset_password_valider_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/signup-cabinet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Signup Cabinet
-         * @description Inscription d'un nouveau cabinet de paie.
-         *
-         *     Crée un compte `cabinet` et retourne un JWT pour une connexion immédiate.
-         */
-        post: operations["signup_cabinet_api_v1_auth_signup_cabinet_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -571,11 +547,7 @@ export interface paths {
          */
         get: operations["get_constantes_api_v1_constantes_get"];
         put?: never;
-        /**
-         * Create Constante
-         * @description Crée une nouvelle constante de paie. Réservé aux administrateurs.
-         */
-        post: operations["create_constante_api_v1_constantes_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -594,17 +566,9 @@ export interface paths {
          * @description Récupère une constante de paie par son ID.
          */
         get: operations["get_constante_api_v1_constantes__constante_id__get"];
-        /**
-         * Update Constante
-         * @description Met à jour une constante de paie. Réservé aux administrateurs.
-         */
-        put: operations["update_constante_api_v1_constantes__constante_id__put"];
+        put?: never;
         post?: never;
-        /**
-         * Delete Constante
-         * @description Supprime une constante de paie. Réservé aux administrateurs.
-         */
-        delete: operations["delete_constante_api_v1_constantes__constante_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2316,34 +2280,12 @@ export interface paths {
         };
         /**
          * Lister Modes
-         * @description Modes de paiement : tous pour la plateforme, les actifs pour les autres.
+         * @description Modes de paiement actifs.
          */
         get: operations["lister_modes_api_v1_modes_paiement_get"];
         put?: never;
-        /** Creer Mode */
-        post: operations["creer_mode_api_v1_modes_paiement_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/modes-paiement/{mode_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Modifier Mode */
-        put: operations["modifier_mode_api_v1_modes_paiement__mode_id__put"];
         post?: never;
-        /**
-         * Supprimer Mode
-         * @description Supprime un mode jamais utilisé ; sinon, il faut le désactiver.
-         */
-        delete: operations["supprimer_mode_api_v1_modes_paiement__mode_id__delete"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2382,11 +2324,7 @@ export interface paths {
          */
         get: operations["get_plans_paie_api_v1_plan_paie_get"];
         put?: never;
-        /**
-         * Create Plan Paie
-         * @description Crée un nouveau poste de paie. Réservé aux administrateurs.
-         */
-        post: operations["create_plan_paie_api_v1_plan_paie_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2405,194 +2343,6 @@ export interface paths {
          * @description Récupère un poste de paie par son ID.
          */
         get: operations["get_plan_paie_api_v1_plan_paie__plan_id__get"];
-        /**
-         * Update Plan Paie
-         * @description Met à jour un poste de paie. Réservé aux administrateurs.
-         */
-        put: operations["update_plan_paie_api_v1_plan_paie__plan_id__put"];
-        post?: never;
-        /**
-         * Delete Plan Paie
-         * @description Supprime un poste de paie. Réservé aux administrateurs.
-         */
-        delete: operations["delete_plan_paie_api_v1_plan_paie__plan_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/administrateurs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lister Admins Plateforme
-         * @description Comptes administrateurs de la plateforme.
-         */
-        get: operations["lister_admins_plateforme_api_v1_platform_administrateurs_get"];
-        put?: never;
-        /**
-         * Creer Admin Plateforme
-         * @description Crée un administrateur de la plateforme, avec les mêmes droits que soi.
-         *
-         *     Le compte n'est rattaché à aucun cabinet : il se connecte sur l'adresse
-         *     principale. Un mot de passe peut être fourni ou généré et envoyé par email.
-         */
-        post: operations["creer_admin_plateforme_api_v1_platform_administrateurs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/administrateurs/{admin_id}/statut": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Changer Statut Admin Plateforme
-         * @description Désactive ou réactive un administrateur de la plateforme.
-         */
-        put: operations["changer_statut_admin_plateforme_api_v1_platform_administrateurs__admin_id__statut_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/cabinets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lister Cabinets
-         * @description Liste tous les cabinets de la plateforme, avec leurs administrateurs.
-         */
-        get: operations["lister_cabinets_api_v1_platform_cabinets_get"];
-        put?: never;
-        /**
-         * Creer Cabinet
-         * @description Crée un cabinet et son administrateur propriétaire.
-         *
-         *     Le compte est actif immédiatement ; un mot de passe peut être fourni ou
-         *     généré et envoyé par email (affiché une seule fois à l'administrateur).
-         */
-        post: operations["creer_cabinet_api_v1_platform_cabinets_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/cabinets/{cabinet_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Detail Cabinet */
-        get: operations["detail_cabinet_api_v1_platform_cabinets__cabinet_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/cabinets/{cabinet_id}/administrateurs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ajouter Administrateur
-         * @description Ajoute un administrateur (co-administrateur) à un cabinet existant.
-         */
-        post: operations["ajouter_administrateur_api_v1_platform_cabinets__cabinet_id__administrateurs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/cabinets/{cabinet_id}/sous-domaine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Changer Sous Domaine
-         * @description Change l'adresse de connexion d'un cabinet.
-         *
-         *     Les sessions ouvertes sur l'ancienne adresse ne sont plus valables : les
-         *     comptes du cabinet devront se reconnecter à la nouvelle.
-         */
-        put: operations["changer_sous_domaine_api_v1_platform_cabinets__cabinet_id__sous_domaine_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/cabinets/{cabinet_id}/statut": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Changer Statut Cabinet
-         * @description Suspend ou réactive un cabinet.
-         *
-         *     La suspension bloque la connexion et les appels API de tous les membres ;
-         *     elle ne modifie ni les comptes ni les données.
-         */
-        put: operations["changer_statut_cabinet_api_v1_platform_cabinets__cabinet_id__statut_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/platform/tableau-de-bord": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Tableau De Bord
-         * @description Indicateurs d'usage du SaaS, agrégés par cabinet.
-         *
-         *     Seuls des effectifs sont renvoyés : aucun nom de société, de salarié ni
-         *     montant de paie.
-         */
-        get: operations["tableau_de_bord_api_v1_platform_tableau_de_bord_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3311,87 +3061,6 @@ export interface components {
              */
             updated_at: string;
         };
-        /** ActiviteMensuelle */
-        ActiviteMensuelle: {
-            /** Annee */
-            annee: number;
-            /**
-             * Bulletins
-             * @default 0
-             */
-            bulletins: number;
-            /**
-             * Bulletins Valides
-             * @default 0
-             */
-            bulletins_valides: number;
-            /** Mois */
-            mois: number;
-        };
-        /** AdminPlateformeCreationOut */
-        AdminPlateformeCreationOut: {
-            /** Created At */
-            created_at?: string | null;
-            /** Email */
-            email: string;
-            /** Email Envoye */
-            email_envoye?: boolean | null;
-            /** Email Message */
-            email_message?: string | null;
-            /**
-             * Est Moi
-             * @default false
-             */
-            est_moi: boolean;
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /** Mot De Passe Initial */
-            mot_de_passe_initial?: string | null;
-            /**
-             * Must Change Password
-             * @default false
-             */
-            must_change_password: boolean;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-        };
-        /**
-         * AdminPlateformeOut
-         * @description Administrateur de la plateforme (`is_admin`).
-         */
-        AdminPlateformeOut: {
-            /** Created At */
-            created_at?: string | null;
-            /** Email */
-            email: string;
-            /**
-             * Est Moi
-             * @default false
-             */
-            est_moi: boolean;
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /**
-             * Must Change Password
-             * @default false
-             */
-            must_change_password: boolean;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-        };
-        /** AdminPlateformeStatutUpdate */
-        AdminPlateformeStatutUpdate: {
-            /** Actif */
-            actif: boolean;
-        };
         /** AdresseEtablissementCreate */
         AdresseEtablissementCreate: {
             /** Adresse Postale */
@@ -3957,230 +3626,6 @@ export interface components {
              */
             variables_bulletin: components["schemas"]["VariableBulletinOut"][];
         };
-        /** CabinetAdminCreate */
-        CabinetAdminCreate: {
-            /** Email */
-            email: string;
-            /** Nom */
-            nom: string;
-            /** Password */
-            password?: string | null;
-            /** Prenom */
-            prenom: string;
-        };
-        /** CabinetAdminCreationOut */
-        CabinetAdminCreationOut: {
-            /** Email */
-            email: string;
-            /** Email Envoye */
-            email_envoye?: boolean | null;
-            /** Email Message */
-            email_message?: string | null;
-            /**
-             * Est Proprietaire
-             * @default false
-             */
-            est_proprietaire: boolean;
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /** Mot De Passe Initial */
-            mot_de_passe_initial?: string | null;
-            /**
-             * Must Change Password
-             * @default false
-             */
-            must_change_password: boolean;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-            /** Role */
-            role: string;
-        };
-        /** CabinetAdminOut */
-        CabinetAdminOut: {
-            /** Email */
-            email: string;
-            /**
-             * Est Proprietaire
-             * @default false
-             */
-            est_proprietaire: boolean;
-            /** Id */
-            id: number;
-            /** Is Active */
-            is_active: boolean;
-            /**
-             * Must Change Password
-             * @default false
-             */
-            must_change_password: boolean;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-            /** Role */
-            role: string;
-        };
-        /** CabinetCreate */
-        CabinetCreate: {
-            administrateur: components["schemas"]["CabinetAdminCreate"];
-            /** Cabinet Nom */
-            cabinet_nom: string;
-            /** Cabinet Telephone */
-            cabinet_telephone?: string | null;
-            /** Cabinet Ville */
-            cabinet_ville?: string | null;
-            /** Sous Domaine */
-            sous_domaine?: string | null;
-            /**
-             * Type Cabinet
-             * @default cabinet
-             * @enum {string}
-             */
-            type_cabinet: "cabinet" | "entreprise";
-        };
-        /** CabinetCreationOut */
-        CabinetCreationOut: {
-            /** Administrateurs */
-            administrateurs?: components["schemas"]["CabinetAdminOut"][];
-            /** Cabinet Nom */
-            cabinet_nom?: string | null;
-            /** Created At */
-            created_at?: string | null;
-            /**
-             * Dossiers
-             * @default 0
-             */
-            dossiers: number;
-            /** Email */
-            email: string;
-            /** Email Envoye */
-            email_envoye?: boolean | null;
-            /** Email Message */
-            email_message?: string | null;
-            /** Id */
-            id: number;
-            /**
-             * Is Active
-             * @default true
-             */
-            is_active: boolean;
-            /**
-             * Membres
-             * @default 0
-             */
-            membres: number;
-            /** Mot De Passe Initial */
-            mot_de_passe_initial?: string | null;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-            /** Sous Domaine */
-            sous_domaine?: string | null;
-            /**
-             * Suspendu
-             * @default false
-             */
-            suspendu: boolean;
-            /** Telephone */
-            telephone?: string | null;
-            /**
-             * Type Cabinet
-             * @default cabinet
-             */
-            type_cabinet: string;
-            /** Url Espace */
-            url_espace?: string | null;
-            /** Ville */
-            ville?: string | null;
-        };
-        /** CabinetOut */
-        CabinetOut: {
-            /** Administrateurs */
-            administrateurs?: components["schemas"]["CabinetAdminOut"][];
-            /** Cabinet Nom */
-            cabinet_nom?: string | null;
-            /** Created At */
-            created_at?: string | null;
-            /**
-             * Dossiers
-             * @default 0
-             */
-            dossiers: number;
-            /** Email */
-            email: string;
-            /** Id */
-            id: number;
-            /**
-             * Is Active
-             * @default true
-             */
-            is_active: boolean;
-            /**
-             * Membres
-             * @default 0
-             */
-            membres: number;
-            /** Nom */
-            nom: string;
-            /** Prenom */
-            prenom: string;
-            /** Sous Domaine */
-            sous_domaine?: string | null;
-            /**
-             * Suspendu
-             * @default false
-             */
-            suspendu: boolean;
-            /** Telephone */
-            telephone?: string | null;
-            /**
-             * Type Cabinet
-             * @default cabinet
-             */
-            type_cabinet: string;
-            /** Url Espace */
-            url_espace?: string | null;
-            /** Ville */
-            ville?: string | null;
-        };
-        /**
-         * CabinetSignupRequest
-         * @description Données nécessaires pour la création d'un compte cabinet.
-         */
-        CabinetSignupRequest: {
-            /** Cabinet Nom */
-            cabinet_nom: string;
-            /** Cabinet Telephone */
-            cabinet_telephone?: string | null;
-            /** Cabinet Ville */
-            cabinet_ville?: string | null;
-            /**
-             * Email
-             * Format: email
-             */
-            email: string;
-            /** Nom */
-            nom: string;
-            /** Password */
-            password: string;
-            /** Prenom */
-            prenom: string;
-        };
-        /** CabinetSousDomaineUpdate */
-        CabinetSousDomaineUpdate: {
-            /** Sous Domaine */
-            sous_domaine: string;
-        };
-        /** CabinetStatutUpdate */
-        CabinetStatutUpdate: {
-            /** Suspendu */
-            suspendu: boolean;
-        };
         /**
          * CabinetUtilisateurCreate
          * @description Création d'un membre du cabinet (gestionnaire ou co-administrateur).
@@ -4241,8 +3686,6 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
-            /** Is Admin */
-            is_admin: boolean;
             /**
              * Is Default Password
              * @default false
@@ -4475,30 +3918,6 @@ export interface components {
             /** Total Jours Acquis */
             total_jours_acquis: number;
         };
-        /** ConstanteCreate */
-        ConstanteCreate: {
-            /** Code */
-            code: string;
-            /** Description */
-            description: string;
-            /**
-             * Est Actif
-             * @default true
-             */
-            est_actif: boolean;
-            /**
-             * Montant
-             * @default 0
-             */
-            montant: number;
-            /**
-             * Pays
-             * @default CI
-             */
-            pays: string;
-            /** Unite */
-            unite?: string | null;
-        };
         /** ConstanteOut */
         ConstanteOut: {
             /** Code */
@@ -4532,21 +3951,6 @@ export interface components {
              * @default CI
              */
             pays: string;
-            /** Unite */
-            unite?: string | null;
-        };
-        /** ConstanteUpdate */
-        ConstanteUpdate: {
-            /** Code */
-            code?: string | null;
-            /** Description */
-            description?: string | null;
-            /** Est Actif */
-            est_actif?: boolean | null;
-            /** Montant */
-            montant?: number | null;
-            /** Pays */
-            pays?: string | null;
             /** Unite */
             unite?: string | null;
         };
@@ -6495,29 +5899,6 @@ export interface components {
              */
             tranches: components["schemas"]["TrancheIndemniteOut"][];
         };
-        /** IndicateursCabinets */
-        IndicateursCabinets: {
-            /**
-             * Actifs
-             * @default 0
-             */
-            actifs: number;
-            /**
-             * Nouveaux 30 Jours
-             * @default 0
-             */
-            nouveaux_30_jours: number;
-            /**
-             * Suspendus
-             * @default 0
-             */
-            suspendus: number;
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-        };
         /** JoursHebdomadairesCreate */
         JoursHebdomadairesCreate: {
             /**
@@ -6797,25 +6178,6 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** ModePaiementCreate */
-        ModePaiementCreate: {
-            /** Code */
-            code: string;
-            /** Description */
-            description?: string | null;
-            /**
-             * Est Actif
-             * @default true
-             */
-            est_actif: boolean;
-            /** Libelle */
-            libelle: string;
-            /**
-             * Ordre
-             * @default 0
-             */
-            ordre: number;
-        };
         /** ModePaiementOut */
         ModePaiementOut: {
             /** Code */
@@ -6840,19 +6202,6 @@ export interface components {
             ordre: number;
             /** Updated At */
             updated_at?: string | null;
-        };
-        /** ModePaiementUpdate */
-        ModePaiementUpdate: {
-            /** Code */
-            code?: string | null;
-            /** Description */
-            description?: string | null;
-            /** Est Actif */
-            est_actif?: boolean | null;
-            /** Libelle */
-            libelle?: string | null;
-            /** Ordre */
-            ordre?: number | null;
         };
         /** MoisAExclureCreate */
         MoisAExclureCreate: {
@@ -7198,49 +6547,6 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
-        /** PlanPaieCreate */
-        PlanPaieCreate: {
-            /** Code */
-            code: string;
-            /** Compte Credit */
-            compte_credit?: string | null;
-            /** Compte Debit */
-            compte_debit?: string | null;
-            /**
-             * Est Actif
-             * @default true
-             */
-            est_actif: boolean;
-            /**
-             * Imprimable
-             * @default true
-             */
-            imprimable: boolean;
-            /** Libelle */
-            libelle: string;
-            /**
-             * Masque Si Nul
-             * @default false
-             */
-            masque_si_nul: boolean;
-            /**
-             * Mode Calcul
-             * @default Sémi-auto
-             */
-            mode_calcul: string;
-            /**
-             * Pays
-             * @default CI
-             */
-            pays: string;
-            /**
-             * Sens
-             * @default Gain
-             */
-            sens: string;
-            /** Type */
-            type: string;
-        };
         /** PlanPaieOut */
         PlanPaieOut: {
             /** Code */
@@ -7295,31 +6601,6 @@ export interface components {
             sens: string;
             /** Type */
             type: string;
-        };
-        /** PlanPaieUpdate */
-        PlanPaieUpdate: {
-            /** Code */
-            code?: string | null;
-            /** Compte Credit */
-            compte_credit?: string | null;
-            /** Compte Debit */
-            compte_debit?: string | null;
-            /** Est Actif */
-            est_actif?: boolean | null;
-            /** Imprimable */
-            imprimable?: boolean | null;
-            /** Libelle */
-            libelle?: string | null;
-            /** Masque Si Nul */
-            masque_si_nul?: boolean | null;
-            /** Mode Calcul */
-            mode_calcul?: string | null;
-            /** Pays */
-            pays?: string | null;
-            /** Sens */
-            sens?: string | null;
-            /** Type */
-            type?: string | null;
         };
         /** PosteSalaireOut */
         PosteSalaireOut: {
@@ -8577,33 +7858,6 @@ export interface components {
             /** Statut Formation */
             statut_formation?: string | null;
         };
-        /** TableauDeBordPlateforme */
-        TableauDeBordPlateforme: {
-            /** Activite */
-            activite?: components["schemas"]["ActiviteMensuelle"][];
-            /**
-             * Bulletins Mois Courant
-             * @default 0
-             */
-            bulletins_mois_courant: number;
-            cabinets: components["schemas"]["IndicateursCabinets"];
-            /**
-             * Salaries Actifs
-             * @default 0
-             */
-            salaries_actifs: number;
-            /**
-             * Societes
-             * @default 0
-             */
-            societes: number;
-            /** Usage Cabinets */
-            usage_cabinets?: components["schemas"]["UsageCabinet"][];
-            /** Utilisateurs Par Role */
-            utilisateurs_par_role?: {
-                [key: string]: number;
-            };
-        };
         /**
          * TacheOut
          * @description État d'une tâche de fond, suivi par le navigateur.
@@ -8664,40 +7918,6 @@ export interface components {
             /** Taux */
             taux: number;
         };
-        /** UsageCabinet */
-        UsageCabinet: {
-            /**
-             * Bulletins Mois Courant
-             * @default 0
-             */
-            bulletins_mois_courant: number;
-            /** Cabinet Nom */
-            cabinet_nom?: string | null;
-            /** Derniere Activite */
-            derniere_activite?: string | null;
-            /** Id */
-            id: number;
-            /**
-             * Salaries Actifs
-             * @default 0
-             */
-            salaries_actifs: number;
-            /**
-             * Societes
-             * @default 0
-             */
-            societes: number;
-            /**
-             * Suspendu
-             * @default false
-             */
-            suspendu: boolean;
-            /**
-             * Utilisateurs
-             * @default 0
-             */
-            utilisateurs: number;
-        };
         /** UtilisateurOut */
         UtilisateurOut: {
             /** Accueil Dossier Id */
@@ -8725,8 +7945,6 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
-            /** Is Admin */
-            is_admin: boolean;
             /**
              * Is Default Password
              * @default false
@@ -9283,39 +8501,6 @@ export interface operations {
             };
         };
     };
-    signup_cabinet_api_v1_auth_signup_cabinet_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetSignupRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     calculate_bulletin_paie_api_v1_bulletins_calculer_post: {
         parameters: {
             query?: never;
@@ -9757,39 +8942,6 @@ export interface operations {
             };
         };
     };
-    create_constante_api_v1_constantes_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConstanteCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConstanteOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_constante_api_v1_constantes__constante_id__get: {
         parameters: {
             query?: never;
@@ -9809,70 +8961,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConstanteOut"];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_constante_api_v1_constantes__constante_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                constante_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConstanteUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConstanteOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_constante_api_v1_constantes__constante_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                constante_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -13384,103 +12472,6 @@ export interface operations {
             };
         };
     };
-    creer_mode_api_v1_modes_paiement_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModePaiementCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModePaiementOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    modifier_mode_api_v1_modes_paiement__mode_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                mode_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModePaiementUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModePaiementOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    supprimer_mode_api_v1_modes_paiement__mode_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                mode_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     supprimer_paiement_api_v1_paiements_cnps__paiement_id__delete: {
         parameters: {
             query?: never;
@@ -13545,39 +12536,6 @@ export interface operations {
             };
         };
     };
-    create_plan_paie_api_v1_plan_paie_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanPaieCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlanPaieOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_plan_paie_api_v1_plan_paie__plan_id__get: {
         parameters: {
             query?: never;
@@ -13605,367 +12563,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_plan_paie_api_v1_plan_paie__plan_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                plan_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanPaieUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlanPaieOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_plan_paie_api_v1_plan_paie__plan_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                plan_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    lister_admins_plateforme_api_v1_platform_administrateurs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminPlateformeOut"][];
-                };
-            };
-        };
-    };
-    creer_admin_plateforme_api_v1_platform_administrateurs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetAdminCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminPlateformeCreationOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    changer_statut_admin_plateforme_api_v1_platform_administrateurs__admin_id__statut_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                admin_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminPlateformeStatutUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminPlateformeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    lister_cabinets_api_v1_platform_cabinets_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetOut"][];
-                };
-            };
-        };
-    };
-    creer_cabinet_api_v1_platform_cabinets_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetCreationOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    detail_cabinet_api_v1_platform_cabinets__cabinet_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cabinet_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ajouter_administrateur_api_v1_platform_cabinets__cabinet_id__administrateurs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cabinet_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetAdminCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetAdminCreationOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    changer_sous_domaine_api_v1_platform_cabinets__cabinet_id__sous_domaine_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cabinet_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetSousDomaineUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    changer_statut_cabinet_api_v1_platform_cabinets__cabinet_id__statut_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cabinet_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CabinetStatutUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CabinetOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    tableau_de_bord_api_v1_platform_tableau_de_bord_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TableauDeBordPlateforme"];
                 };
             };
         };

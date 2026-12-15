@@ -157,7 +157,7 @@ class _SessionsMemoire:
 class _SessionsRedis:
     """Sessions dans Redis.
 
-    * `refresh:<empreinte>` → JSON {sub, dom, famille}, TTL = durée de session ;
+    * `refresh:<empreinte>` → JSON {sub, famille}, TTL = durée de session ;
     * `famille:<id>` → empreintes de la famille (rotations d'une même connexion) ;
     * `utilisateur:<sub>` → familles ouvertes par le compte ;
     * `utilise:<empreinte>` → trace d'un jeton déjà échangé {sub, famille, ts}

@@ -19,13 +19,14 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head     # Schéma PostgreSQL (avec SQLite : tables créées au démarrage)
-python create_admin.py --email admin@moncabinet.ci --password 'MotDePasse!23'  # 1er administrateur
 uvicorn app.main:app --reload --port 8000
 ```
 
 > Les constantes de paie (SMIG, plafonds et taux CNPS, CMU, RICF) et le plan de
 > paie sont insérés **automatiquement et de façon idempotente** au démarrage :
-> une valeur modifiée par un administrateur n'est jamais écrasée.
+> une valeur modifiée par la Console n'est jamais écrasée. Le propriétaire du
+> cabinet est créé par la Console (`POST /api/v1/internal/proprietaire`) ; en
+> développement, `python set_password.py` fixe le mot de passe d'un compte.
 
 ### Tests
 
@@ -283,7 +284,7 @@ Le système est cloisonné en trois espaces dédiés avec contrôles d'accès st
 ##  API / Interfaces
 
 ### Authentification & Utilisateurs (`/api/v1/auth`)
-- `POST /api/v1/auth/signup-cabinet` : Inscription d'un nouveau cabinet d'expertise comptable / RH (nom du cabinet, contact, localisation pays OHADA, prénom/nom du gestionnaire, email et mot de passe). Crée le compte avec le rôle `cabinet` et renvoie immédiatement un token JWT pour une connexion directe.
+- `GET /api/v1/auth/espace` : nom et type du cabinet de l'instance (`cabinet_nom`, `type_cabinet`), affichés sur la page de connexion ; `null` tant que la Console n'a pas créé le propriétaire.
 - `GET /api/v1/auth/me` : Récupère le profil de l'utilisateur connecté avec son rôle (`cabinet`, `client`, `salarie`), son `dossier_id`, son `nom_dossier` et les métadonnées cabinet (`cabinet_nom`, `cabinet_telephone`, `cabinet_ville`).
 - `POST /api/v1/auth/login` : Authentification locale (email + mot de passe) renvoyant le token JWT et les métadonnées de rôle et cabinet.
 - `POST /api/v1/auth/change-password` : Modification du mot de passe.
@@ -402,7 +403,7 @@ produire un résultat et servir de simulateur. Seul
 
 | Méthode | Endpoint | Rôle |
 |---|---|---|
-| `GET` | `/api/v1/admin/utilisateurs` | Propriétaire/co-administrateur du cabinet (son cabinet) ou administrateur plateforme (tout le personnel). |
+| `GET` | `/api/v1/admin/utilisateurs` | Propriétaire ou co-administrateur du cabinet. |
 | `POST` | `/api/v1/admin/utilisateurs` | Crée un membre du cabinet (`cabinet` ou `gestionnaire_paie`), mot de passe éventuellement généré et envoyé par email. |
 | `PUT` | `/api/v1/admin/utilisateurs/{id}` | Change le rôle et/ou l'état d'activation ; propriétaire protégé. |
 
@@ -412,23 +413,6 @@ cabinet est sa propre racine, ses membres pointent vers lui. Un membre promu
 reste limité aux sociétés affectées.
 
 ![Administration des utilisateurs du cabinet](docs/captures/admin-utilisateurs.png)
-
-### Administration plateforme (`/api/v1/platform`)
-
-Espace réservé aux comptes `is_admin` (créés avec `create_admin.py`). C'est la
-console de gestion du SaaS : cabinets, référentiels de paie et indicateurs
-d'usage. L'administrateur **n'a accès à aucun dossier des cabinets** (sociétés,
-salariés, bulletins, demandes, réclamations) : l'API lui répond 403, et
-l'interface le ramène sur son tableau de bord (`/admin`).
-
-| Méthode | Endpoint | Rôle |
-|---|---|---|
-| `GET` | `/api/v1/platform/tableau-de-bord` | Indicateurs agrégés : cabinets (actifs, suspendus, nouveaux sur 30 j), comptes par rôle, sociétés, salariés actifs, bulletins des 6 derniers mois et usage par cabinet. Aucun nom de société ou de salarié, aucun montant. |
-| `GET` | `/api/v1/platform/cabinets` | Liste les cabinets, leurs administrateurs, membres, sociétés et statut. |
-| `POST` | `/api/v1/platform/cabinets` | Crée un cabinet et son administrateur propriétaire (mot de passe fourni ou généré/envoyé). |
-| `GET` | `/api/v1/platform/cabinets/{id}` | Détail d'un cabinet. |
-| `POST` | `/api/v1/platform/cabinets/{id}/administrateurs` | Ajoute un co-administrateur au cabinet. |
-| `PUT` | `/api/v1/platform/cabinets/{id}/statut` | Suspend (`suspendu: true`) ou réactive (`false`) le cabinet. |
 
 ### Routes internes de la Console (`/api/v1/internal`)
 
@@ -440,10 +424,13 @@ de la documentation OpenAPI.
 
 | Méthode | Endpoint | Rôle |
 |---|---|---|
-| `POST` | `/api/v1/internal/proprietaire` | Crée le propriétaire (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet`, `sous_domaine` facultatif). Aucun e-mail envoyé ; mot de passe à changer à la 1re connexion. **201** créé, **409** ce propriétaire existe déjà (reprise : succès), **400** adresse prise par un autre compte ou autre propriétaire déjà présent. |
+| `POST` | `/api/v1/internal/proprietaire` | Crée le propriétaire (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet` ; un `sous_domaine` envoyé par une ancienne Console est ignoré). Aucun e-mail envoyé ; mot de passe à changer à la 1re connexion. **201** créé, **409** ce propriétaire existe déjà (reprise : succès), **400** adresse prise par un autre compte ou autre propriétaire déjà présent. |
 | `POST` | `/api/v1/internal/administrateurs` | Ajoute un co-administrateur (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `proprietaire_email` si la base compte plusieurs cabinets). 201 / 409 (déjà administrateur de ce cabinet) / 400. |
-| `GET` | `/api/v1/internal/usage?mois=&annee=` | Compteurs agrégés pour la facturation : utilisateurs actifs (par rôle, hors `is_admin`), sociétés, établissements, salariés actifs, bulletins du mois (dont validés), dernière activité. Aucun nom ni montant. |
+| `GET` | `/api/v1/internal/usage?mois=&annee=` | Compteurs agrégés pour la facturation : utilisateurs actifs (par rôle), sociétés, établissements, salariés actifs, bulletins du mois (dont validés), dernière activité. Aucun nom ni montant. |
 | `GET` | `/api/v1/internal/metriques` | Métriques Prometheus (format texte) : requêtes HTTP par gabarit de route, moteur de paie, bulletins calculés, file des tâches, disponibilité des composants. Voir [observabilité](docs/exploitation/observabilite.md). |
+| `POST` / `PUT` / `DELETE` | `/api/v1/internal/constantes[/{id}]` | Écriture des constantes de paie du cabinet (lecture pour l'application : `GET /api/v1/constantes`). Journalisé avec l'acteur `console`. |
+| `POST` / `PUT` / `DELETE` | `/api/v1/internal/plan-paie[/{id}]` | Écriture du plan de paie (lecture : `GET /api/v1/plan-paie`). Journalisé. |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/v1/internal/modes-paiement[/{id}]` | Modes de paiement : liste complète (actifs et inactifs) et écriture ; l'application ne lit que les modes actifs (`GET /api/v1/modes-paiement`). Journalisé. |
 | `GET` | `/api/v1/internal/journal` | Journal d'audit, du plus récent au plus ancien ; filtres `action`, `objet_type`, `objet_id`, `dossier_id`, pagination `avant_id` + `limite` (≤ 500). |
 
 `GET /api/v1/health` est un alias de `GET /api/v1/sante` (contrôle de santé de
@@ -468,10 +455,10 @@ ou refusée ne laisse pas de trace, une opération validée en laisse toujours u
 
 | Action | Déclencheur | Avant / après |
 |---|---|---|
-| `constante.creer` / `.modifier` / `.supprimer` | `/api/v1/constantes` | valeurs complètes ; seulement les champs changés pour une modification |
-| `plan_paie.creer` / `.modifier` / `.supprimer` | `/api/v1/plan-paie` | idem |
+| `constante.creer` / `.modifier` / `.supprimer` | `/api/v1/internal/constantes` | valeurs complètes ; seulement les champs changés pour une modification |
+| `plan_paie.creer` / `.modifier` / `.supprimer` | `/api/v1/internal/plan-paie` | idem |
+| `mode_paiement.creer` / `.modifier` / `.supprimer` | `/api/v1/internal/modes-paiement` | idem |
 | `bulletin.valider` / `bulletin.invalider` | `/api/v1/bulletins/{id}/valider`, `/invalider` | statut, salarié, contrat, période |
-| `cabinet.suspendre` / `cabinet.reactiver` | `/api/v1/platform/cabinets/{id}/statut` | `suspendu` |
 | `compte.proprietaire.creer` / `compte.administrateur.creer` | routes internes | adresse, cabinet (jamais le mot de passe) |
 
 Les entrées ne sont jamais modifiées par l'application. Sur le PostgreSQL
@@ -486,17 +473,15 @@ co-administrateurs pointent vers lui via `cabinet_owner_id`.
 propriétaire et propagée à ses membres. `get_current_user` et `POST /auth/login`
 refusent alors l'accès (403) au propriétaire comme à ses administrateurs et
 gestionnaires, y compris avec un jeton déjà émis. Les données, sociétés et
-bulletins sont conservés ; la réactivation rétablit l'accès.
+bulletins sont conservés ; la réactivation rétablit l'accès. Depuis le retrait
+de la couche plateforme, aucune route de l'application ne modifie cette
+colonne : le mécanisme est conservé en attendant que la Console expose la
+suspension d'un cabinet.
 
-**Constantes et plan de paie.** Les onglets Constantes et Plan de paie de
-l'administration plateforme restent modifiables par `is_admin` ; les cabinets
-n'y ont qu'un accès en lecture.
-
-**Interface.** L'administrateur dispose de son propre espace « Plateforme SaaS »
-(barre de navigation : Tableau de bord, Cabinets, Constantes, Plan de paie,
-Simulateur). Les espaces Entreprises, Bulletins, Réclamations et Utilisateurs
-du cabinet lui sont fermés (`ROUTES_PLATEFORME` dans
-`frontend/app/utils/authNavigation.ts`).
+**Référentiels.** Constantes, plan de paie et modes de paiement sont en lecture
+seule dans l'application (onglets Constantes et Plan de paie de
+l'administration du cabinet) ; ils suivent les versions et la Console les
+modifie par cabinet via les routes `/api/v1/internal/*` ci-dessus.
 
 ### Autorisations
 La matrice complète des rôles et les règles de portée sont documentées dans
@@ -530,7 +515,7 @@ logiciel_paie/
 │   │       ├── permissions.py     # Rôles et portée multi-tenant
 │   │       └── rate_limit.py      # Anti brute-force sur l'authentification
 │   ├── tests/                     # Tests de non-régression (unittest)
-│   ├── create_admin.py            # Création / promotion d'un administrateur
+│   ├── set_password.py            # Fixe le mot de passe d'un compte (développement)
 │   └── alembic/                   # Migrations du schéma PostgreSQL (alembic upgrade head)
 ├── frontend/
 │   ├── app/
@@ -559,6 +544,24 @@ partagé. Chaque instance dispose de son propre secret `JWT_SECRET`.
 ---
 
 ##  Changelog
+
+### [Unreleased] — Retrait de la couche plateforme
+
+La Console est la seule administration du SaaS : une instance et une base par
+cabinet.
+
+#### Removed
+- Comptes administrateurs plateforme (`is_admin`), routes `/api/v1/platform/*`, espace « Plateforme SaaS » de l'interface (tableau de bord, cabinets, administrateurs, modes de paiement) et script `create_admin.py`.
+- Sous-domaines par cabinet (`sous_domaine`, `DOMAINES_PLATEFORME`, contrôle du domaine dans le jeton) : chaque cabinet a sa propre instance.
+- Inscription publique d'un cabinet (`POST /api/v1/auth/signup-cabinet`) et son formulaire : la Console crée le propriétaire via `POST /api/v1/internal/proprietaire`.
+
+#### Changed
+- Constantes, plan de paie et modes de paiement : lecture seule dans l'application ; écriture par la Console via `/api/v1/internal/constantes`, `/internal/plan-paie` et `/internal/modes-paiement` (clé de service, journalisée avec l'acteur `console`). Les anciennes routes d'écriture répondent 405.
+- `GET /api/v1/auth/espace` renvoie `{cabinet_nom, type_cabinet}` du cabinet de l'instance.
+- Les liens de connexion des e-mails utilisent `FRONTEND_BASE_URL`.
+
+#### Migration
+- `0006_sans_plateforme` supprime les comptes `is_admin` (le journal d'audit et les autres références sont conservés, l'auteur passant à `NULL`) puis les colonnes `is_admin` et `sous_domaine`. Elle s'arrête sans rien modifier si un de ces comptes possède des dossiers, des membres ou un rattachement dossier/salarié.
 
 ### [Unreleased] — Observabilité : métriques, tableau de bord, alertes
 
@@ -1020,7 +1023,7 @@ Toute route d'écriture appelle donc explicitement `require_staff` (cabinet ou
 administrateur). Un **invariant structurel** le vérifie
 (`tests/test_autorisations_ecriture.py`) en balayant tous les routeurs : toute
 route non-GET protégée par une garde de propriété doit porter `require_staff`,
-`require_admin` ou un contrôle `is_admin`.
+ou un contrôle `is_staff(`.
 
 Seules cinq routes en sont dispensées, car elles ne modifient pas la base :
 `/bulletins/pdf-lot` et les quatre simulateurs `/calculs/...`. Elles restent

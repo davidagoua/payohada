@@ -7,7 +7,6 @@ from app.models.models import Salarie, Etablissement, Dossier, Utilisateur
 from app.schemas.salarie import SalarieCreate, SalarieUpdate, SalarieOut
 from app.services.email import send_email
 from app.services.email_templates import email_acces_cree, lien_connexion
-from app.services.espaces import sous_domaine_du_dossier
 from app.services.security import (
     generate_password,
     get_current_user,
@@ -91,7 +90,6 @@ def sync_salarie_user(salarie: Salarie, db: Session) -> Optional[str]:
             salarie_id=salarie.id,
             role="salarie",
             is_active=True,
-            is_admin=False,
             # Le salarié doit définir son propre mot de passe à la première
             # connexion : celui-ci n'est communiqué par aucun canal durable.
             must_change_password=True,
@@ -116,7 +114,7 @@ def _envoyer_identifiants_salarie(salarie: Salarie, mot_de_passe: str) -> tuple[
         salarie.email,
         mot_de_passe,
         dossier.nom_dossier if dossier else None,
-        lien_connexion(sous_domaine_du_dossier(dossier)),
+        lien_connexion(),
         changement_requis=True,
         espace_libelle="Espace Salarié",
         espace_usage="consulter vos bulletins de paie et suivre vos réclamations",

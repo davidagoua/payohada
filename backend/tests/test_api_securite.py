@@ -167,13 +167,6 @@ class AuthentificationTests(unittest.TestCase):
         self.assertFalse(user.must_change_password)
         self.assertFalse(user.must_change_password)
 
-    def test_mot_de_passe_trop_faible_refuse(self):
-        r = client.post(f"{API}/auth/signup-cabinet", json={
-            "prenom": "A", "nom": "B", "email": "faible@exemple.ci",
-            "password": "court", "cabinet_nom": "Cab",
-        })
-        self.assertEqual(r.status_code, 422)
-
 
 class ComptesClientsTests(unittest.TestCase):
     def setUp(self):
@@ -935,7 +928,7 @@ class ReferentielsTests(unittest.TestCase):
         r = client.post(f"{API}/constantes", headers=auth_headers(self.cabinet), json={
             "code": "TEST", "description": "Test", "montant": 1.0, "pays": "CI",
         })
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 405)
 
     def test_seeder_idempotent_et_non_ecrasant(self):
         """Relancer le peuplement ne doit jamais écraser une valeur administrateur."""

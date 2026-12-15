@@ -235,24 +235,6 @@ class AdministrationCabinetTests(unittest.TestCase):
         )
         self.assertNotEqual(connexion.status_code, 200, connexion.text[:200])
 
-    # ── administrateur plateforme ────────────────────────────────────────
-
-    def test_l_administrateur_plateforme_n_administre_pas_les_membres(self):
-        """Il gère les cabinets depuis /platform, pas leurs comptes internes."""
-        self._creer_membre()
-        admin = make_user(self.db, "admin@plateforme.ci", role="cabinet", is_admin=True)
-        self.db.commit()
-
-        self.assertEqual(self._liste(auth_headers(admin)).status_code, 403)
-        cible = self._compte()
-        r = client.put(
-            f"{API}/admin/utilisateurs/{cible.id}",
-            headers=auth_headers(admin),
-            json={"is_active": False},
-        )
-        self.assertEqual(r.status_code, 403, r.text[:300])
-        self.db.refresh(cible)
-        self.assertTrue(cible.is_active)
 
 if __name__ == "__main__":
     unittest.main()

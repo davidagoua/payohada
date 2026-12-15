@@ -1,24 +1,15 @@
 <script setup>
 /**
- * Onglets de l'espace Administration.
- *
- * Réservés au cabinet (vue d'ensemble, utilisateurs, référentiels en lecture).
- * L'administrateur plateforme navigue par la barre principale du layout.
+ * Onglets de l'espace Administration du cabinet : vue d'ensemble, membres,
+ * référentiels (en lecture seule : ils sont modifiés par la Console).
  */
 const { user } = useAuth()
 const route = useRoute()
 
-const estAdminPlateforme = computed(() => !!user.value?.is_admin)
-const estAdminCabinet = computed(
-  () => !estAdminPlateforme.value && user.value?.role === 'cabinet'
-)
-
 const onglets = computed(() => {
   const items = [{ to: '/admin', label: "Vue d'ensemble", exact: true }]
-  if (estAdminCabinet.value) {
+  if (user.value?.role === 'cabinet') {
     items.push({ to: '/admin/utilisateurs', label: 'Utilisateurs', exact: false })
-    // Référentiels globaux : consultables par le cabinet, modifiables par la
-    // plateforme uniquement (l'écran masque les actions d'écriture).
     items.push({ to: '/admin/constantes', label: 'Constantes', exact: false })
     items.push({ to: '/admin/plan-paie', label: 'Plan de paie', exact: false })
   }
@@ -33,7 +24,6 @@ const estActif = (onglet) => {
 
 <template>
   <nav
-    v-if="!estAdminPlateforme"
     class="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-slate-200"
     aria-label="Navigation de l'administration"
   >

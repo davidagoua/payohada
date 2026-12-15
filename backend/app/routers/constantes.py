@@ -5,10 +5,23 @@ from typing import List, Optional
 from app.database import get_db
 from app.models.models import Constante, Utilisateur
 from app.schemas.constantes import ConstanteCreate, ConstanteUpdate, ConstanteOut
-from app.services.audit import instantane, journaliser
+from app.services.audit import ACTEUR_CONSOLE, instantane, journaliser
+from app.services.cle_service import verifier_cle_service
 from app.services.security import get_current_user
 
+"""Constantes de paie : lecture pour tout utilisateur connecté, écriture par la Console."""
+
 router = APIRouter(prefix="/constantes", tags=["Constantes de Paie"])
+
+#: Écritures réservées à la Console (clé de service) : le référentiel est livré
+#: par les versions et ajusté par cabinet depuis la Console.
+console_router = APIRouter(
+    prefix="/internal/constantes",
+    tags=["Interne (Console)"],
+    include_in_schema=False,
+    dependencies=[Depends(verifier_cle_service)],
+)
+
 
 @router.get("", response_model=List[ConstanteOut])
 def get_constantes(
@@ -40,19 +53,12 @@ def get_constante(
         )
     return constante
 
-@router.post("", response_model=ConstanteOut, status_code=status.HTTP_201_CREATED)
+@console_router.post("", response_model=ConstanteOut, status_code=status.HTTP_201_CREATED)
 def create_constante(
     constante_in: ConstanteCreate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Crée une nouvelle constante de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Crée une nouvelle constante de paie."""
     # Vérifier l'unicité du code/pays
     existing = db.query(Constante).filter(
         Constante.code == constante_in.code,
@@ -67,26 +73,19 @@ def create_constante(
     constante = Constante(**constante_in.model_dump())
     db.add(constante)
     db.flush()
-    journaliser(db, "constante.creer", objet_type="constante", objet_id=constante.id, acteur=current_user,
+    journaliser(db, "constante.creer", objet_type="constante", objet_id=constante.id, acteur_libelle=ACTEUR_CONSOLE,
                 apres=instantane(constante))
     db.commit()
     db.refresh(constante)
     return constante
 
-@router.put("/{constante_id}", response_model=ConstanteOut)
+@console_router.put("/{constante_id}", response_model=ConstanteOut)
 def update_constante(
     constante_id: int,
     constante_in: ConstanteUpdate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Met à jour une constante de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Met à jour une constante de paie."""
     constante = db.query(Constante).filter(Constante.id == constante_id).first()
     if not constante:
         raise HTTPException(
@@ -112,26 +111,19 @@ def update_constante(
     avant = instantane(constante)
     for field, value in constante_in.model_dump(exclude_unset=True).items():
         setattr(constante, field, value)
-    journaliser(db, "constante.modifier", objet_type="constante", objet_id=constante.id, acteur=current_user,
+    journaliser(db, "constante.modifier", objet_type="constante", objet_id=constante.id, acteur_libelle=ACTEUR_CONSOLE,
                 avant=avant, apres=instantane(constante))
 
     db.commit()
     db.refresh(constante)
     return constante
 
-@router.delete("/{constante_id}", status_code=status.HTTP_204_NO_CONTENT)
+@console_router.delete("/{constante_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_constante(
     constante_id: int,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Supprime une constante de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Supprime une constante de paie."""
     constante = db.query(Constante).filter(Constante.id == constante_id).first()
     if not constante:
         raise HTTPException(
@@ -139,7 +131,7 @@ def delete_constante(
             detail="Constante introuvable."
         )
 
-    journaliser(db, "constante.supprimer", objet_type="constante", objet_id=constante.id, acteur=current_user,
+    journaliser(db, "constante.supprimer", objet_type="constante", objet_id=constante.id, acteur_libelle=ACTEUR_CONSOLE,
                 avant=instantane(constante))
     db.delete(constante)
     db.commit()

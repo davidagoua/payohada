@@ -36,7 +36,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```sql
 -- Comptes créés hors procédure (l'auto-provisioning est désormais supprimé,
 -- mais les comptes créés avant la correction subsistent)
-SELECT id, email, role, is_admin, is_active, created_at
+SELECT id, email, role, is_active, created_at
 FROM utilisateurs
 ORDER BY created_at DESC;
 
@@ -84,13 +84,11 @@ python set_password.py --lister
 ```bash
 # Compte client ou salarié (8 caractères minimum)
 python set_password.py --email <email> --password '<secret-solide>'
-
-# Compte administrateur : 12 caractères minimum exigés
-python set_password.py --email <email> --password '<secret-solide>' --promouvoir
 ```
 
-`create_admin.py` reste disponible pour créer un administrateur **supplémentaire**
-(et non pour reprendre un compte existant).
+Le propriétaire d'un cabinet est créé par la Console
+(`POST /api/v1/internal/proprietaire`) ; l'application n'a plus de compte
+administrateur plateforme.
 
 ### 1.3 Purger l'historique Git
 
@@ -130,7 +128,7 @@ activer la protection de branche et l'analyse `gitleaks` (déjà câblée dans
 
 ### Matrice des rôles
 
-| Action | cabinet | client | salarié | admin plateforme |
+| Action | cabinet | client | salarié | Console (clé de service) |
 |---|:--:|:--:|:--:|:--:|
 | Voir les bulletins de son périmètre | ✅ | ✅ (son dossier) | ✅ (les siens) | ❌ |
 | Saisir une variable (prime, absence, heures sup) | ✅ | ✅ (son dossier, tant que la période n'est pas transmise) | ❌ | ❌ |
@@ -139,20 +137,17 @@ activer la protection de branche et l'analyse `gitleaks` (déjà câblée dans
 | Valider / invalider / supprimer un bulletin | ✅ | ❌ | ❌ | ❌ |
 | Créer un dossier, un compte client | ✅ | ❌ | ❌ | ❌ |
 | Consulter les constantes / le plan de paie | ✅ (lecture) | ❌ | ❌ | ✅ |
-| Modifier les constantes / le plan de paie | ❌ | ❌ | ❌ | ✅ |
+| Modifier les constantes / le plan de paie / les modes de paiement | ❌ | ❌ | ❌ | ✅ (par cabinet) |
 | Voir les membres du cabinet | ✅ (son cabinet) | ❌ | ❌ | ❌ |
 | Inviter / changer le rôle d'un membre du cabinet | ✅ (son cabinet) | ❌ | ❌ | ❌ |
 | Voir les réclamations de ses dossiers | ✅ | ✅ (son dossier) | ✅ (les siennes) | ❌ |
 | Traiter une réclamation | ✅ (ses dossiers) | ❌ | ❌ | ❌ |
 | Téléverser une pièce jointe | ✅ | ✅ (son dossier) | ✅ (la sienne) | ❌ |
-| Créer, suspendre, réactiver un cabinet | ❌ | ❌ | ❌ | ✅ |
-| Tableau de bord SaaS (effectifs agrégés par cabinet) | ❌ | ❌ | ❌ | ✅ |
+| Créer le propriétaire et les co-administrateurs | ❌ | ❌ | ❌ | ✅ |
 
-L'**administrateur plateforme** (`is_admin`) gère le SaaS et n'a accès à aucune
-donnée de paie des cabinets (sociétés, salariés, contrats, bulletins,
-demandes, réclamations), même si son compte porte le rôle `cabinet`. Le
-tableau de bord `/api/v1/platform/tableau-de-bord` ne lui renvoie que des
-effectifs (sociétés, salariés, bulletins), sans nom ni montant.
+La **Console** administre le SaaS : elle appelle les routes `/api/v1/internal/*`
+avec la clé de service de l'instance (`INTERNAL_SERVICE_KEY`) et n'a pas de
+compte utilisateur. Ses écritures sont journalisées avec l'acteur `console`.
 
 Ces règles sont appliquées **côté API**. Le middleware Nuxt
 (`frontend/app/middleware/auth.global.ts`) n'est qu'un confort d'interface.

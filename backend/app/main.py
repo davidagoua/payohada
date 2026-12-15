@@ -14,7 +14,7 @@ from app.services.stockage import StockageIndisponible
 from app.routers import (
     auth, dossiers, etablissements, salaries, contrats, variables, bulletins,
     constantes, plan_paie, reclamations, secteurs, salaries_hr, departements,
-    import_export_excel, calculs_ci, editions, demandes, admin, imports, platform,
+    import_export_excel, calculs_ci, editions, demandes, admin, imports,
     modes_paiement, declarations_cnps, declarations_annuelles, sante, taches,
 )
 from app.initialisation import initialiser
@@ -136,7 +136,6 @@ api_router.include_router(editions.router)
 api_router.include_router(demandes.router)
 api_router.include_router(admin.router)
 api_router.include_router(imports.router)
-api_router.include_router(platform.router)
 api_router.include_router(modes_paiement.router)
 api_router.include_router(declarations_cnps.router)
 api_router.include_router(declarations_annuelles.router)
@@ -144,6 +143,9 @@ api_router.include_router(sante.router)
 api_router.include_router(taches.router)
 api_router.include_router(assistant.router)
 api_router.include_router(internal.router)
+api_router.include_router(constantes.console_router)
+api_router.include_router(plan_paie.console_router)
+api_router.include_router(modes_paiement.console_router)
 
 app.include_router(api_router)
 

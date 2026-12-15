@@ -71,7 +71,6 @@ class Utilisateur(TimestampMixin, Base):
     hashed_password = Column(String(255), nullable=True)
     supabase_uid = Column(String(255), unique=True, nullable=False)
     is_active = Column(Boolean, default=True)
-    is_admin = Column(Boolean, default=False)
     #: Passe à True lorsque le mot de passe a été généré par un tiers (compte
     #: créé par le cabinet) : l'utilisateur doit le remplacer à la 1re connexion.
     must_change_password = Column(Boolean, default=False, nullable=False, server_default="false")
@@ -88,15 +87,12 @@ class Utilisateur(TimestampMixin, Base):
         Integer, ForeignKey("utilisateurs.id", ondelete="SET NULL"), nullable=True,
         index=True,
     )
-    #: Le cabinet est suspendu par l'administrateur plateforme : aucun membre
-    #: ne peut se connecter ni utiliser l'API. Porté par le propriétaire.
+    #: Le cabinet est suspendu : aucun membre ne peut se connecter ni utiliser
+    #: l'API. Porté par le propriétaire.
     cabinet_suspendu = Column(Boolean, default=False, nullable=False)
     #: `cabinet` (plusieurs sociétés) ou `entreprise` (une seule société, créée
     #: avec le compte). Porté par le propriétaire ; les membres en héritent.
     type_cabinet = Column(String(20), default="cabinet", nullable=False, server_default="cabinet")
-    #: Sous-domaine du cabinet (`cabinet-x` → cabinet-x.<domaine>) : ses comptes
-    #: ne se connectent que là. Porté par le propriétaire (`services/espaces.py`).
-    sous_domaine = Column(String(63), unique=True, nullable=True, index=True)
 
     # Relations
     dossiers = relationship("Dossier", back_populates="proprietaire", foreign_keys="[Dossier.utilisateur_id]")

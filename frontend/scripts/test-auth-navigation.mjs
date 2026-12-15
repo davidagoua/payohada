@@ -26,13 +26,12 @@ buildSync({
 
 const { deciderRedirection, destinationParDefaut } = await import(pathToFileURL(sortie).href)
 
-const CABINET = { role: 'cabinet', is_admin: false }
-const ADMIN = { role: 'cabinet', is_admin: true }
-const CLIENT = { role: 'client', dossier_id: 1, is_admin: false }
-const SALARIE = { role: 'salarie', salarie_id: 7, is_admin: false }
-const GESTIONNAIRE = { role: 'gestionnaire_paie', is_admin: false }
+const CABINET = { role: 'cabinet' }
+const CLIENT = { role: 'client', dossier_id: 1 }
+const SALARIE = { role: 'salarie', salarie_id: 7 }
+const GESTIONNAIRE = { role: 'gestionnaire_paie' }
 const ENTREPRISE = {
-  role: 'cabinet', is_admin: false, type_cabinet: 'entreprise',
+  role: 'cabinet', type_cabinet: 'entreprise',
   accueil_dossier_id: 4, accueil_etablissement_id: 9
 }
 // Société créée mais établissement supprimé : l'accueil retombe sur le dossier.
@@ -124,38 +123,10 @@ verifier('gestionnaire de paie est renvoyé des utilisateurs du cabinet',
   deciderRedirection({ chemin: '/admin/utilisateurs', aJeton: true, utilisateur: GESTIONNAIRE }), vers('/dossiers'))
 verifier('client est renvoyé de /admin vers /client',
   deciderRedirection({ chemin: '/admin', aJeton: true, utilisateur: CLIENT }), vers('/client'))
-verifier('admin accède à /admin',
-  deciderRedirection({ chemin: '/admin', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('admin accède aux référentiels globaux',
-  deciderRedirection({ chemin: '/admin/constantes', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('admin accède au plan de paie',
-  deciderRedirection({ chemin: '/admin/plan-paie', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('admin accède à la gestion des cabinets',
-  deciderRedirection({ chemin: '/admin/cabinets', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('admin plateforme est renvoyé des dossiers vers son tableau de bord',
-  deciderRedirection({ chemin: '/dossiers', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
-verifier('admin plateforme n\'ouvre pas une société',
-  deciderRedirection({ chemin: '/dossiers/12/etablissements/3', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
-verifier('admin plateforme n\'ouvre pas la gestion des bulletins',
-  deciderRedirection({ chemin: '/bulletins', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
-verifier('admin plateforme n\'administre pas les membres d\'un cabinet',
-  deciderRedirection({ chemin: '/admin/utilisateurs', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
-verifier('admin plateforme ne voit pas les réclamations des salariés',
-  deciderRedirection({ chemin: '/admin/reclamations', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
-verifier('admin plateforme garde le simulateur',
-  deciderRedirection({ chemin: '/simulation', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('admin accède aux modes de paiement',
-  deciderRedirection({ chemin: '/admin/modes-paiement', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('cabinet n\'ouvre pas les modes de paiement de la plateforme',
-  deciderRedirection({ chemin: '/admin/modes-paiement', aJeton: true, utilisateur: CABINET }), vers('/dossiers'))
-verifier('admin gère les administrateurs de la plateforme',
-  deciderRedirection({ chemin: '/admin/administrateurs', aJeton: true, utilisateur: ADMIN }), laisser)
-verifier('cabinet n\'ouvre pas les administrateurs de la plateforme',
-  deciderRedirection({ chemin: '/admin/administrateurs', aJeton: true, utilisateur: CABINET }), vers('/dossiers'))
-verifier('cabinet n\'ouvre pas la gestion des cabinets',
-  deciderRedirection({ chemin: '/admin/cabinets', aJeton: true, utilisateur: CABINET }), vers('/dossiers'))
-verifier('admin connecté quittant /login va sur son tableau de bord',
-  deciderRedirection({ chemin: '/login', aJeton: true, utilisateur: ADMIN }), vers('/admin'))
+verifier('gestionnaire n\'ouvre pas les référentiels',
+  deciderRedirection({ chemin: '/admin/constantes', aJeton: true, utilisateur: GESTIONNAIRE }), vers('/dossiers'))
+verifier('cabinet garde le simulateur',
+  deciderRedirection({ chemin: '/simulation', aJeton: true, utilisateur: CABINET }), laisser)
 verifier('client est renvoyé de /bulletins vers /client',
   deciderRedirection({ chemin: '/bulletins', aJeton: true, utilisateur: CLIENT }), vers('/client'))
 verifier('route inconnue laissée en l\'état',
@@ -186,8 +157,8 @@ verifier('un cabinet classique garde la liste des dossiers',
 
 console.log('\nInvariant anti-boucle')
 // Aucune combinaison ne doit proposer de rediriger vers la route courante.
-const chemins = ['/', '/login', '/dossiers/new', '/dossiers/4', '/dossiers/4/etablissements/9', '/forgot-password', '/reset-password', '/dossiers', '/client', '/salaries/bulletins', '/admin', '/admin/utilisateurs', '/admin/constantes', '/admin/cabinets', '/admin/reclamations', '/bulletins', '/simulation']
-const profils = [null, CABINET, ADMIN, CLIENT, SALARIE, ENTREPRISE, ENTREPRISE_SANS_ETAB, ENTREPRISE_SANS_SOCIETE]
+const chemins = ['/', '/login', '/dossiers/new', '/dossiers/4', '/dossiers/4/etablissements/9', '/forgot-password', '/reset-password', '/dossiers', '/client', '/salaries/bulletins', '/admin', '/admin/utilisateurs', '/admin/constantes', '/admin/reclamations', '/bulletins', '/simulation']
+const profils = [null, CABINET, GESTIONNAIRE, CLIENT, SALARIE, ENTREPRISE, ENTREPRISE_SANS_ETAB, ENTREPRISE_SANS_SOCIETE]
 let boucles = 0
 for (const chemin of chemins) {
   for (const utilisateur of profils) {
@@ -203,7 +174,6 @@ console.log('\nEspace d\'accueil par défaut')
 verifier('destinationParDefaut(cabinet)', destinationParDefaut(CABINET), '/dossiers')
 verifier('destinationParDefaut(client)', destinationParDefaut(CLIENT), '/client')
 verifier('destinationParDefaut(salarié)', destinationParDefaut(SALARIE), '/salaries/bulletins')
-verifier('destinationParDefaut(admin plateforme)', destinationParDefaut(ADMIN), '/admin')
 verifier('destinationParDefaut(entreprise)', destinationParDefaut(ENTREPRISE), '/dossiers/4/etablissements/9')
 
 rmSync(dossier, { recursive: true, force: true })

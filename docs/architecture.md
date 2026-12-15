@@ -210,7 +210,7 @@ ou `erreur`) — composable `useTaches`.
   déjà son résultat.
 
 **Démarrage de l'API.** `docker-entrypoint.sh` applique les migrations, lance
-`python -m app.initialisation` (référentiels de paie, sous-domaines) **une
+`python -m app.initialisation` (référentiels de paie) **une
 fois**, puis démarre `WEB_CONCURRENCY` processus uvicorn (un seul sans Redis,
 les sessions étant alors en mémoire). En développement, l'API fait cette
 initialisation à son démarrage (`INITIALISATION_AU_DEMARRAGE`), plus à

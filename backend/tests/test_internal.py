@@ -47,8 +47,8 @@ class CleDeServiceTests(_AvecCle):
         self.assertEqual(r.status_code, 401)
 
     def test_jeton_utilisateur_ne_remplace_pas_la_cle(self):
-        admin = make_user(self.db, "admin@plateforme.ci", is_admin=True)
-        r = client.get(f"{API}/internal/usage", headers=auth_headers(admin))
+        cabinet = make_user(self.db, "cab@exemple.ci")
+        r = client.get(f"{API}/internal/usage", headers=auth_headers(cabinet))
         self.assertEqual(r.status_code, 401)
 
     def test_routes_absentes_de_l_openapi(self):
@@ -67,7 +67,7 @@ class ProprietaireTests(_AvecCle):
         return client.post(f"{API}/internal/proprietaire", headers=ENTETES, json={**PROPRIETAIRE, **modif})
 
     def test_creation_puis_reprise_en_409(self):
-        with mock.patch("app.routers.platform.send_email") as envoi:
+        with mock.patch("app.services.email.send_email") as envoi:
             r = self._creer()
             self.assertEqual(r.status_code, 201, r.text)
             corps = r.json()
@@ -82,8 +82,6 @@ class ProprietaireTests(_AvecCle):
         compte = self.db.query(M.Utilisateur).filter_by(email="proprio@cabinet-alpha.ci").one()
         self.assertEqual(compte.role, "cabinet")
         self.assertIsNone(compte.cabinet_owner_id)
-        self.assertFalse(compte.is_admin)
-        self.assertTrue(compte.sous_domaine)
         self.assertEqual(self.db.query(M.Utilisateur).count(), 1)
 
     def test_le_mot_de_passe_initial_permet_de_se_connecter(self):
@@ -92,6 +90,25 @@ class ProprietaireTests(_AvecCle):
             "email": PROPRIETAIRE["email"], "password": PROPRIETAIRE["mot_de_passe_initial"],
         })
         self.assertEqual(r.status_code, 200, r.text)
+
+    def test_la_page_de_connexion_affiche_le_cabinet_de_l_instance(self):
+        self.assertEqual(client.get(f"{API}/auth/espace").json(), {"cabinet_nom": None, "type_cabinet": None})
+        self._creer()
+        self.assertEqual(
+            client.get(f"{API}/auth/espace").json(),
+            {"cabinet_nom": PROPRIETAIRE["cabinet_nom"], "type_cabinet": "cabinet"},
+        )
+
+    def test_plus_d_inscription_publique_ni_d_espace_plateforme(self):
+        r = client.post(f"{API}/auth/signup-cabinet", json={
+            "prenom": "A", "nom": "B", "email": "x@exemple.ci", "password": "Secret!2026", "cabinet_nom": "X",
+        })
+        self.assertIn(r.status_code, (404, 405))
+        self.assertEqual(client.get(f"{API}/platform/cabinets").status_code, 404)
+        self.assertEqual(self.db.query(M.Utilisateur).count(), 0)
+
+    def test_sous_domaine_des_anciennes_consoles_ignore(self):
+        self.assertEqual(self._creer(sous_domaine="cabinet-alpha").status_code, 201)
 
     def test_un_seul_proprietaire_par_instance(self):
         self.assertEqual(self._creer().status_code, 201)
@@ -156,7 +173,6 @@ class AdministrateurTests(_AvecCle):
 class UsageTests(_AvecCle):
     def test_compteurs_agreges_sans_donnees_nominatives(self):
         t = make_tenant(self.db, "alpha")
-        make_user(self.db, "admin@plateforme.ci", is_admin=True)
         r = client.post(f"{API}/bulletins/calculer", headers=auth_headers(t["user"]), json={
             "contrat_id": t["contrat"].id, "mois": 6, "annee": 2025,
         })
@@ -165,7 +181,7 @@ class UsageTests(_AvecCle):
         r = client.get(f"{API}/internal/usage", headers=ENTETES, params={"mois": 6, "annee": 2025})
         self.assertEqual(r.status_code, 200, r.text)
         usage = r.json()
-        self.assertEqual(usage["utilisateurs"], 1)  # l'admin plateforme n'est pas compté
+        self.assertEqual(usage["utilisateurs"], 1)
         self.assertEqual(usage["utilisateurs_par_role"], {"cabinet": 1})
         self.assertEqual((usage["societes"], usage["etablissements"], usage["salaries_actifs"]), (1, 1, 1))
         self.assertEqual((usage["bulletins_mois"], usage["bulletins_valides_mois"]), (1, 0))
@@ -176,24 +192,20 @@ class UsageTests(_AvecCle):
 
 
 class JournalAuditTests(_AvecCle):
-    def setUp(self):
-        super().setUp()
-        self.admin = make_user(self.db, "admin@plateforme.ci", is_admin=True)
-
     def _journal(self, **params):
         r = client.get(f"{API}/internal/journal", headers=ENTETES, params=params)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
     def test_constante_creee_modifiee_supprimee(self):
-        h = auth_headers(self.admin)
-        r = client.post(f"{API}/constantes", headers=h, json={
+        h = ENTETES
+        r = client.post(f"{API}/internal/constantes", headers=h, json={
             "code": "AUDIT_TEST", "description": "Essai", "montant": 10.0, "pays": "CI",
         })
         self.assertEqual(r.status_code, 201, r.text)
         cid = r.json()["id"]
-        self.assertEqual(client.put(f"{API}/constantes/{cid}", headers=h, json={"montant": 12.5}).status_code, 200)
-        self.assertEqual(client.delete(f"{API}/constantes/{cid}", headers=h).status_code, 204)
+        self.assertEqual(client.put(f"{API}/internal/constantes/{cid}", headers=h, json={"montant": 12.5}).status_code, 200)
+        self.assertEqual(client.delete(f"{API}/internal/constantes/{cid}", headers=h).status_code, 204)
 
         entrees = self._journal(objet_type="constante", objet_id=str(cid))
         self.assertEqual([e["action"] for e in entrees], ["constante.supprimer", "constante.modifier", "constante.creer"])
@@ -203,26 +215,29 @@ class JournalAuditTests(_AvecCle):
         self.assertEqual(modification["avant"], {"montant": 10.0})
         self.assertEqual(modification["apres"], {"montant": 12.5})
         self.assertEqual(suppression["avant"]["code"], "AUDIT_TEST")
-        self.assertEqual({e["acteur"] for e in entrees}, {"admin@plateforme.ci"})
-        self.assertEqual({e["utilisateur_id"] for e in entrees}, {self.admin.id})
+        self.assertEqual({e["acteur"] for e in entrees}, {"console"})
+        self.assertEqual({e["utilisateur_id"] for e in entrees}, {None})
         self.assertTrue(all(e["adresse_ip"] for e in entrees))
 
     def test_adresse_reelle_derriere_le_proxy(self):
-        client.post(f"{API}/constantes", headers={**auth_headers(self.admin), "X-Forwarded-For": "41.202.10.7, 10.0.0.2"}, json={
+        client.post(f"{API}/internal/constantes", headers={**ENTETES, "X-Forwarded-For": "41.202.10.7, 10.0.0.2"}, json={
             "code": "AUDIT_IP", "description": "Essai", "montant": 1.0, "pays": "CI",
         })
         self.assertEqual(self._journal(action="constante.creer")[0]["adresse_ip"], "41.202.10.7")
 
     def test_operation_refusee_non_journalisee(self):
         cabinet = make_user(self.db, "cab@exemple.ci")
-        client.post(f"{API}/constantes", headers=auth_headers(cabinet), json={
-            "code": "REFUS", "description": "x", "montant": 1.0, "pays": "CI",
-        })
+        donnees = {"code": "REFUS", "description": "x", "montant": 1.0, "pays": "CI"}
+        # Plus d'écriture par l'application ; la route interne exige la clé.
+        self.assertEqual(client.post(f"{API}/constantes", headers=auth_headers(cabinet), json=donnees).status_code, 405)
+        self.assertEqual(
+            client.post(f"{API}/internal/constantes", headers=auth_headers(cabinet), json=donnees).status_code, 401
+        )
         self.assertEqual(self._journal(), [])
 
     def test_plan_de_paie_modifie(self):
         plan = self.db.query(M.PlanPaie).first()
-        r = client.put(f"{API}/plan-paie/{plan.id}", headers=auth_headers(self.admin), json={"libelle": "Nouveau libellé"})
+        r = client.put(f"{API}/internal/plan-paie/{plan.id}", headers=ENTETES, json={"libelle": "Nouveau libellé"})
         self.assertEqual(r.status_code, 200, r.text)
         entree = self._journal(objet_type="plan_paie")[0]
         self.assertEqual(entree["action"], "plan_paie.modifier")
@@ -252,20 +267,10 @@ class JournalAuditTests(_AvecCle):
         self.assertEqual(invalidation["apres"]["statut"], "brouillon")
         self.assertEqual(self._journal(dossier_id=t["dossier"].id)[0]["id"], invalidation["id"])
 
-    def test_suspension_du_cabinet(self):
-        t = make_tenant(self.db, "alpha")
-        r = client.put(
-            f"{API}/platform/cabinets/{t['user'].id}/statut", headers=auth_headers(self.admin),
-            json={"suspendu": True},
-        )
-        self.assertEqual(r.status_code, 200, r.text)
-        entree = self._journal(objet_type="cabinet")[0]
-        self.assertEqual((entree["action"], entree["apres"]), ("cabinet.suspendre", {"suspendu": True}))
-
     def test_pagination(self):
-        h = auth_headers(self.admin)
+        h = ENTETES
         for i in range(3):
-            client.post(f"{API}/constantes", headers=h, json={
+            client.post(f"{API}/internal/constantes", headers=h, json={
                 "code": f"PAGE_{i}", "description": "x", "montant": 1.0, "pays": "CI",
             })
         premiere = self._journal(limite=2)

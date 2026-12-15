@@ -134,7 +134,6 @@ def make_user(
     password: str = DEFAULT_PASSWORD,
     dossier_id=None,
     salarie_id=None,
-    is_admin: bool = False,
     must_change_password: bool = False,
 ):
     user = M.Utilisateur(
@@ -144,7 +143,6 @@ def make_user(
         hashed_password=get_password_hash(password) if password else None,
         supabase_uid=f"uid-{email}",
         is_active=True,
-        is_admin=is_admin,
         must_change_password=must_change_password,
         role=role,
         dossier_id=dossier_id,

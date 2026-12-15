@@ -1,4 +1,4 @@
-"""Initialisation de la base : référentiels de paie et sous-domaines des cabinets.
+"""Initialisation de la base : référentiels de paie.
 
 Opérations idempotentes, qui n'écrasent jamais une valeur saisie par un
 administrateur. Exécutées **une fois** au démarrage du conteneur, après les
@@ -29,20 +29,6 @@ def initialiser() -> None:
         except Exception:  # pragma: no cover - le démarrage ne doit pas échouer
             db.rollback()
             logger.exception("Échec du peuplement des référentiels de paie (migrations appliquées ?)")
-
-    # Cloisonnement : chaque cabinet reçoit un sous-domaine, déduit de son nom,
-    # s'il n'en a pas encore (cabinets créés avant la fonctionnalité).
-    from app.services.espaces import attribuer_sous_domaines_manquants
-
-    with SessionLocal() as db:
-        try:
-            attribues = attribuer_sous_domaines_manquants(db)
-            db.commit()
-            if attribues:
-                logger.info("Sous-domaine attribué à %d cabinet(s).", attribues)
-        except Exception:  # pragma: no cover
-            db.rollback()
-            logger.exception("Attribution des sous-domaines impossible (migrations appliquées ? alembic upgrade head)")
 
 
 if __name__ == "__main__":

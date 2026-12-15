@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.schemas.utilisateur import (
-    UtilisateurOut, LoginRequest, ChangePasswordRequest, CabinetSignupRequest,
+    UtilisateurOut, LoginRequest, ChangePasswordRequest,
     MotDePasseOublieRequest, ReinitialisationMotDePasseRequest,
 )
 from app.services.security import (
@@ -32,12 +32,7 @@ from app.services.email import send_email
 from app.services.email_templates import email_reinitialisation_mot_de_passe
 from app.models.models import Utilisateur
 from app.services.permissions import accueil_cabinet_entreprise, type_cabinet
-from app.services.espaces import (
-    cle_jeton_du_compte, compte_autorise_sur, espace_de_la_requete, generer_sous_domaine,
-    sous_domaine_du_compte, url_espace,
-)
 from app.database import get_db
-import uuid
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
 
@@ -113,7 +108,6 @@ def _build_user_payload(
         "email": user.email,
         "nom": user.nom,
         "prenom": user.prenom,
-        "is_admin": user.is_admin,
         "role": user.role or "cabinet",
         "dossier_id": user.dossier_id,
         "nom_dossier": nom_dossier,
@@ -144,30 +138,21 @@ def read_current_user(
 
 
 @router.get("/espace")
-def espace_courant(http_request: Request, db: Session = Depends(get_db)):
-    """Espace désigné par l'adresse (sans authentification), pour la page de connexion.
+def espace_courant(db: Session = Depends(get_db)):
+    """Cabinet de l'instance (sans authentification), pour la page de connexion.
 
-    `local` : cloisonnement inactif ; `plateforme` : domaine principal ;
-    `cabinet` : sous-domaine d'un cabinet, dont le nom est renvoyé. Un
-    sous-domaine sans cabinet répond 404.
+    Une instance sert un seul cabinet : son nom et son type (cabinet ou
+    entreprise) ; `null` tant que la Console n'a pas créé le propriétaire.
     """
-    espace = espace_de_la_requete(http_request)
-    if espace.type == "inconnu":
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Adresse inconnue.")
-    if espace.type != "cabinet":
-        return {"type": espace.type, "sous_domaine": None, "cabinet_nom": None, "type_cabinet": None}
     cabinet = (
         db.query(Utilisateur)
-        .filter(Utilisateur.sous_domaine == espace.sous_domaine, Utilisateur.is_admin.is_(False))
+        .filter(Utilisateur.role == "cabinet", Utilisateur.cabinet_owner_id.is_(None))
+        .order_by(Utilisateur.id)
         .first()
     )
-    if cabinet is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cabinet introuvable.")
     return {
-        "type": "cabinet",
-        "sous_domaine": cabinet.sous_domaine,
-        "cabinet_nom": cabinet.cabinet_nom,
-        "type_cabinet": cabinet.type_cabinet or "cabinet",
+        "cabinet_nom": cabinet.cabinet_nom if cabinet else None,
+        "type_cabinet": (cabinet.type_cabinet or "cabinet") if cabinet else None,
     }
 
 
@@ -204,15 +189,6 @@ def login(
     else:
         motif = user
 
-    if motif is not None and not compte_autorise_sur(user, espace_de_la_requete(http_request), db):
-        # Cloisonnement : même réponse qu'un mot de passe faux, pour ne pas
-        # révéler qu'un compte existe dans un autre cabinet.
-        logger.warning(
-            "Connexion refusée : le compte %s n'appartient pas à l'espace %s",
-            email, http_request.headers.get("host"),
-        )
-        motif = None
-
     if motif is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -228,7 +204,7 @@ def login(
     if cabinet_est_suspendu(db, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Le cabinet est suspendu. Contactez l'administrateur de la plateforme.",
+            detail="Le cabinet est suspendu. Contactez le support PayOHADA.",
         )
 
     compte_rate_limiter.reset(f"login:email:{email}")
@@ -275,10 +251,10 @@ def rafraichir(
     except SessionInvalide as exc:
         return _refus_session(str(exc))
 
-    # Mêmes contrôles qu'à la connexion : cloisonnement et suspension.
-    if not compte_autorise_sur(user, espace_de_la_requete(http_request), db) or cabinet_est_suspendu(db, user):
+    # Même contrôle qu'à la connexion : suspension du cabinet.
+    if cabinet_est_suspendu(db, user):
         fermer_session(jetons.refresh_token)
-        return _refus_session("Session non valable sur cette adresse.")
+        return _refus_session("Le cabinet est suspendu.")
 
     return _reponse_session(response, jetons, user=_build_user_payload(user, _nom_dossier(user), db))
 
@@ -379,19 +355,9 @@ def forgot_password(
     password_reset.purger_jetons_obsoletes(db)
     db.commit()
 
-    if utilisateur and not compte_autorise_sur(utilisateur, espace_de_la_requete(http_request), db):
-        # Cloisonnement : un compte d'un autre cabinet est traité comme inconnu.
-        logger.info(
-            "Demande de réinitialisation hors de l'espace du compte %s (%s) : ignorée.",
-            utilisateur.email, http_request.headers.get("host"),
-        )
-        utilisateur = None
-
     if utilisateur and utilisateur.is_active:
         jeton = password_reset.creer_jeton(db, utilisateur, adresse_ip=source)
-        lien = password_reset.construire_lien_reinitialisation(
-            jeton, url_espace(sous_domaine_du_compte(utilisateur, db))
-        )
+        lien = password_reset.construire_lien_reinitialisation(jeton)
         sujet, contenu = email_reinitialisation_mot_de_passe(
             utilisateur.prenom,
             utilisateur.nom,
@@ -501,55 +467,3 @@ def reset_password(
     return {
         "message": "Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.",
     }
-
-
-@router.post("/signup-cabinet", status_code=status.HTTP_201_CREATED)
-def signup_cabinet(
-    request: CabinetSignupRequest,
-    http_request: Request,
-    response: Response,
-    db: Session = Depends(get_db)
-):
-    """Inscription d'un nouveau cabinet de paie.
-
-    Crée un compte `cabinet` et retourne un JWT pour une connexion immédiate.
-    """
-    ip_rate_limiter.check(f"signup:ip:{client_ip(http_request)}")
-
-    email = (request.email or "").strip().lower()
-    existing = _find_user_by_email(db, email)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette adresse email est déjà associée à un compte."
-        )
-
-    validate_password_strength(request.password, minimum=8)
-
-    new_user = Utilisateur(
-        email=email,
-        nom=request.nom,
-        prenom=request.prenom,
-        hashed_password=get_password_hash(request.password),
-        supabase_uid=f"local-cabinet-{uuid.uuid4()}",
-        is_active=True,
-        is_admin=False,
-        must_change_password=False,
-        role="cabinet",
-        cabinet_nom=request.cabinet_nom,
-        cabinet_telephone=request.cabinet_telephone,
-        cabinet_ville=request.cabinet_ville,
-    )
-    db.add(new_user)
-    db.flush()
-    # Le cabinet reçoit son sous-domaine : il se connectera désormais à cette adresse.
-    new_user.sous_domaine = generer_sous_domaine(db, request.cabinet_nom or email.split("@")[0])
-    db.commit()
-    db.refresh(new_user)
-
-    return _reponse_session(
-        response, ouvrir_session(db, new_user),
-        #: Adresse de l'espace du cabinet : le frontend y redirige si besoin.
-        url_espace=url_espace(new_user.sous_domaine),
-        user=_build_user_payload(new_user, db=db),
-    )

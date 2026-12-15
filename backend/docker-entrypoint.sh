@@ -3,7 +3,7 @@
 # 1. migrations (Alembic, ./migrer.sh), sauf MIGRATIONS_AU_DEMARRAGE=non :
 #    c'est le cas quand la Console les lance dans une tâche ponctuelle avec un
 #    rôle propriétaire du schéma, l'instance n'ayant que des droits DML ;
-# 2. initialisation idempotente (référentiels de paie, sous-domaines), une
+# 2. initialisation idempotente (référentiels de paie), une
 #    fois, et non dans chaque processus de l'API (DML uniquement) ;
 # 3. l'API, en WEB_CONCURRENCY processus (2 par défaut).
 set -eu

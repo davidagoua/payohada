@@ -17,18 +17,18 @@ envoyé et il doit être changé à la première connexion.
 """
 from __future__ import annotations
 
-import hmac
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+
+from app.services.cle_service import verifier_cle_service
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.models.models import BulletinPaie, Dossier, Etablissement, JournalAudit, Salarie, Utilisateur
-from app.routers.platform import ROLE_CABINET, _creer_admin, _sous_domaine_valide
 from app.schemas.internal import (
     AdministrateurCreate,
     CompteInterneOut,
@@ -36,26 +36,9 @@ from app.schemas.internal import (
     ProprietaireCreate,
     UsageInstance,
 )
-from app.schemas.platform import CabinetAdminCreate
 from app.services.audit import ACTEUR_CONSOLE, journaliser
-from app.services.espaces import generer_sous_domaine
+from app.services.comptes_cabinet import ROLE_CABINET, creer_compte_cabinet
 from app.services.permissions import TYPE_CABINET, TYPE_CABINET_ENTREPRISE, creer_societe_entreprise
-
-
-def verifier_cle_service(
-    x_service_key: Optional[str] = Header(default=None),
-    authorization: Optional[str] = Header(default=None),
-) -> None:
-    """Clé de service dans `X-Service-Key`, ou `Authorization: Bearer <clé>`
-    (forme native de Prometheus pour la collecte des métriques)."""
-    attendue = settings.INTERNAL_SERVICE_KEY
-    if not attendue:
-        # Routes désactivées : ne pas révéler leur existence.
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
-    if not x_service_key and authorization and authorization.lower().startswith("bearer "):
-        x_service_key = authorization[7:].strip()
-    if not x_service_key or not hmac.compare_digest(x_service_key.encode(), attendue.encode()):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Clé de service invalide.")
 
 
 router = APIRouter(
@@ -76,7 +59,6 @@ def _proprietaires(db: Session) -> list[Utilisateur]:
         .filter(
             Utilisateur.role == ROLE_CABINET,
             Utilisateur.cabinet_owner_id.is_(None),
-            Utilisateur.is_admin.is_(False),
         )
         .order_by(Utilisateur.id)
         .all()
@@ -108,7 +90,7 @@ def creer_proprietaire(payload: ProprietaireCreate, db: Session = Depends(get_db
     """
     existant = _par_email(db, payload.email)
     if existant is not None:
-        if existant.role == ROLE_CABINET and existant.cabinet_owner_id is None and not existant.is_admin:
+        if existant.role == ROLE_CABINET and existant.cabinet_owner_id is None:
             raise _conflit("Ce propriétaire existe déjà.")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cette adresse email est déjà utilisée par un autre compte.")
     if _proprietaires(db):
@@ -118,24 +100,15 @@ def creer_proprietaire(payload: ProprietaireCreate, db: Session = Depends(get_db
         )
 
     nom_cabinet = payload.cabinet_nom.strip()
-    sous_domaine = (
-        _sous_domaine_valide(db, payload.sous_domaine) if payload.sous_domaine
-        else generer_sous_domaine(db, nom_cabinet)
-    )
-    proprietaire, _, _, _ = _creer_admin(
+    proprietaire = creer_compte_cabinet(
         db,
-        CabinetAdminCreate(
-            prenom=payload.prenom, nom=payload.nom, email=payload.email,
-            password=payload.mot_de_passe_initial,
-        ),
+        email=payload.email, prenom=payload.prenom, nom=payload.nom,
+        mot_de_passe_initial=payload.mot_de_passe_initial,
         cabinet_owner_id=None,
         cabinet_nom=nom_cabinet,
         cabinet_telephone=payload.cabinet_telephone,
         cabinet_ville=payload.cabinet_ville,
         type_cabinet=payload.type_cabinet,
-        sous_domaine=sous_domaine,
-        mot_de_passe_provisoire=True,
-        envoyer_email=False,
     )
     if payload.type_cabinet == TYPE_CABINET_ENTREPRISE:
         creer_societe_entreprise(db, proprietaire)
@@ -173,20 +146,14 @@ def creer_administrateur(payload: AdministrateurCreate, db: Session = Depends(ge
             raise _conflit("Cet administrateur existe déjà.")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cette adresse email est déjà utilisée par un autre compte.")
 
-    compte, _, _, _ = _creer_admin(
+    compte = creer_compte_cabinet(
         db,
-        CabinetAdminCreate(
-            prenom=payload.prenom, nom=payload.nom, email=payload.email,
-            password=payload.mot_de_passe_initial,
-        ),
+        email=payload.email, prenom=payload.prenom, nom=payload.nom,
+        mot_de_passe_initial=payload.mot_de_passe_initial,
         cabinet_owner_id=proprietaire.id,
         cabinet_nom=proprietaire.cabinet_nom,
         cabinet_telephone=proprietaire.cabinet_telephone,
         cabinet_ville=proprietaire.cabinet_ville,
-        type_cabinet=proprietaire.type_cabinet or TYPE_CABINET,
-        sous_domaine=proprietaire.sous_domaine,
-        mot_de_passe_provisoire=True,
-        envoyer_email=False,
     )
     compte.cabinet_suspendu = bool(proprietaire.cabinet_suspendu)
     journaliser(
@@ -212,7 +179,7 @@ def usage(
 
     par_role = dict(
         db.query(Utilisateur.role, func.count(Utilisateur.id))
-        .filter(Utilisateur.is_admin.is_(False), Utilisateur.is_active.isnot(False))
+        .filter(Utilisateur.is_active.isnot(False))
         .group_by(Utilisateur.role)
         .all()
     )

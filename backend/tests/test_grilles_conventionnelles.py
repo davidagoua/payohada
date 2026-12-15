@@ -7,7 +7,7 @@ import json
 import unittest
 
 from tests import base  # noqa: F401 - configure l'environnement de test
-from tests.base import API, SessionLocal, client, reset_database
+from tests.base import API, SessionLocal, auth_headers, client, make_user, reset_database
 
 from app.database_seeder import CHEMIN_GRILLES, seed_database
 from app.models import models as M
@@ -24,12 +24,7 @@ class GrillesConventionnellesTests(unittest.TestCase):
         self.db.close()
 
     def _nouveau_cabinet(self) -> dict:
-        r = client.post(f"{API}/auth/signup-cabinet", json={
-            "prenom": "Awa", "nom": "Kone", "email": "nouveau-cabinet@exemple.ci",
-            "password": "Secret!Cabinet42", "cabinet_nom": "Nouveau Cabinet",
-        })
-        self.assertEqual(r.status_code, 201, r.text)
-        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+        return auth_headers(make_user(self.db, "nouveau-cabinet@exemple.ci"))
 
     def test_base_neuve_contient_secteurs_et_grilles(self):
         self.assertEqual(self.db.query(M.Secteur).count(), len(REFERENTIEL))

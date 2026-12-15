@@ -10,7 +10,6 @@
 export interface UtilisateurAuth {
   role?: string | null
   salarie_id?: number | null
-  is_admin?: boolean | null
   /** `entreprise` : cabinet limité à sa seule société (voir `estCompteEntreprise`). */
   type_cabinet?: string | null
   accueil_dossier_id?: number | null
@@ -41,21 +40,12 @@ export const ESPACES = [
 ]
 
 /**
- * Routes ouvertes à l'administrateur plateforme. Il pilote le SaaS (cabinets,
- * référentiels, indicateurs) et n'accède à aucun espace de paie des cabinets.
- */
-export const ROUTES_PLATEFORME = ['/admin', '/admin/cabinets', '/admin/constantes', '/admin/plan-paie', '/admin/modes-paiement', '/admin/administrateurs', '/simulation']
-
-/** Écrans de l'espace /admin réservés à la plateforme (fermés au cabinet). */
-export const ROUTES_PLATEFORME_SEULEMENT = ['/admin/cabinets', '/admin/modes-paiement', '/admin/administrateurs']
-
-/**
  * Compte entreprise : un cabinet qui gère la paie de sa seule société. Il
  * travaille dans son établissement et ne voit ni la liste des dossiers ni la
  * création de dossier.
  */
 export function estCompteEntreprise(utilisateur: UtilisateurAuth | null | undefined): boolean {
-  return !!utilisateur && !utilisateur.is_admin && utilisateur.type_cabinet === 'entreprise'
+  return !!utilisateur && utilisateur.type_cabinet === 'entreprise'
 }
 
 /** Page d'arrivée d'un compte entreprise : son établissement, sinon sa société. */
@@ -73,9 +63,6 @@ export const ROUTES_MULTI_DOSSIERS = ['/dossiers', '/dossiers/new']
 
 /** Espace d'accueil d'un utilisateur selon son rôle. */
 export function destinationParDefaut(utilisateur: UtilisateurAuth): string {
-  if (utilisateur.is_admin) {
-    return '/admin'
-  }
   if (utilisateur.role === 'salarie' || utilisateur.salarie_id) {
     return '/salaries/bulletins'
   }
@@ -126,31 +113,19 @@ export function deciderRedirection(params: {
     return { action: 'laisser' }
   }
 
-  const estAdmin = !!utilisateur.is_admin
   const role = utilisateur.role || (utilisateur.salarie_id ? 'salarie' : 'cabinet')
 
-  if (estAdmin) {
-    const autorisee = ROUTES_PLATEFORME.some(
-      route => chemin === route || (route !== '/admin' && chemin.startsWith(`${route}/`))
-    )
-    return autorisee ? { action: 'laisser' } : rediriger(destinationParDefaut(utilisateur))
-  }
-
-  // Espace /admin (hors plateforme) :
+  // Espace /admin :
   //  - réclamations : tout le personnel ;
   //  - constantes, plan de paie et administration des membres : cabinet (les
-  //    référentiels globaux y sont en lecture seule ; l'écriture reste réservée
-  //    à la plateforme).
+  //    référentiels y sont en lecture seule ; ils sont modifiés par la Console).
   if (chemin === ROUTE_ADMIN_RECLAMATIONS || chemin.startsWith(`${ROUTE_ADMIN_RECLAMATIONS}/`)) {
     return ROLES_PAIE.includes(role)
       ? { action: 'laisser' }
       : rediriger(destinationParDefaut(utilisateur))
   }
   if (chemin === '/admin' || chemin.startsWith('/admin/')) {
-    const reserveePlateforme = ROUTES_PLATEFORME_SEULEMENT.some(
-      route => chemin === route || chemin.startsWith(`${route}/`)
-    )
-    return role === 'cabinet' && !reserveePlateforme
+    return role === 'cabinet'
       ? { action: 'laisser' }
       : rediriger(destinationParDefaut(utilisateur))
   }

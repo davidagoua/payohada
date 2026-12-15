@@ -3,20 +3,9 @@ definePageMeta({
   layout: 'default'
 })
 
-const { user } = useAuth()
-
-// L'administrateur plateforme arrive ici sur le pilotage du SaaS ; le cabinet
-// y administre ses membres et consulte les référentiels.
-const estAdminPlateforme = computed(() => !!user.value?.is_admin)
-
-const titre = computed(() =>
-  estAdminPlateforme.value ? 'Pilotage de la plateforme' : "Portail d'Administration"
-)
-const sousTitre = computed(() =>
-  estAdminPlateforme.value
-    ? 'Usage du SaaS par cabinet, abonnés et activité de paie agrégée.'
-    : 'Gérez les membres de votre cabinet et consultez les référentiels globaux.'
-)
+// Le cabinet y administre ses membres et consulte les référentiels.
+const titre = "Portail d'Administration"
+const sousTitre = 'Gérez les membres de votre cabinet et consultez les référentiels de paie.'
 </script>
 
 <template>
@@ -31,7 +20,7 @@ const sousTitre = computed(() =>
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-2xl font-bold text-navy-900 leading-tight">{{ titre }}</h1>
             <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-navy-50 text-navy-700 border border-navy-200">
-              {{ estAdminPlateforme ? 'Plateforme' : 'Cabinet' }}
+              Cabinet
             </span>
           </div>
           <p class="text-xs text-slate-500 mt-1">{{ sousTitre }}</p>
@@ -41,11 +30,8 @@ const sousTitre = computed(() =>
 
     <AdminNav />
 
-    <PlateformeTableauDeBord v-if="estAdminPlateforme" />
-
     <!-- Cartes d'administration du cabinet -->
     <div
-      v-else
       class="grid grid-cols-1 md:grid-cols-2 gap-6"
     >
 
@@ -71,7 +57,7 @@ const sousTitre = computed(() =>
         </div>
       </NuxtLink>
 
-      <!-- Constantes de paie (plateforme) -->
+      <!-- Constantes de paie -->
       <NuxtLink
         to="/admin/constantes"
         class="block bg-white border border-slate-200 rounded-xl p-6 shadow-sm hover:border-navy-500 hover:shadow-md transition-all duration-200 group"
@@ -98,7 +84,7 @@ const sousTitre = computed(() =>
         </div>
       </NuxtLink>
 
-      <!-- Plan de paie (plateforme) -->
+      <!-- Plan de paie -->
       <NuxtLink
         to="/admin/plan-paie"
         class="block bg-white border border-slate-200 rounded-xl p-6 shadow-sm hover:border-navy-500 hover:shadow-md transition-all duration-200 group"
@@ -129,11 +115,11 @@ const sousTitre = computed(() =>
       <div
         class="bg-slate-50 border border-slate-200 rounded-xl p-6 text-xs text-slate-500 leading-relaxed"
       >
-        <p class="font-bold text-navy-900 text-sm mb-1">Référentiels globaux en lecture seule</p>
+        <p class="font-bold text-navy-900 text-sm mb-1">Référentiels en lecture seule</p>
         <p>
-          Les constantes de paie et le plan comptable sont communs à la plateforme.
-          Vous pouvez les consulter ici ; leur modification est réservée à
-          l'administrateur plateforme.
+          Les constantes de paie et le plan comptable suivent la réglementation :
+          ils sont mis à jour avec PayOHADA. Pour un ajustement propre à votre
+          cabinet, contactez le support.
         </p>
       </div>
     </div>

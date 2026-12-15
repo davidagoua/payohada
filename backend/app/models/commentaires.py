@@ -89,7 +89,7 @@ COLONNES: dict[str, dict[str, str]] = {
     'utilisateurs': {
         'must_change_password': 'Le mot de passe provisoire doit être remplacé à la première connexion',
         'cabinet_owner_id': 'Propriétaire du cabinet pour un membre ; NULL pour le propriétaire',
-        'cabinet_suspendu': 'Cabinet suspendu par la plateforme : connexion et API bloquées pour tous ses membres',
+        'cabinet_suspendu': 'Cabinet suspendu : connexion et API bloquées pour tous ses membres',
         'type_cabinet': 'cabinet : plusieurs sociétés ; entreprise : une seule société, créée avec le compte',
     },
 }

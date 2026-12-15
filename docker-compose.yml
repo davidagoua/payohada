@@ -40,8 +40,6 @@ x-backend-env: &backend-env
   REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
   FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:8080}
-  # Cloisonnement par cabinet (ex. payohada.cloud) ; vide = désactivé.
-  DOMAINES_PLATEFORME: ${DOMAINES_PLATEFORME:-}
   DEBUG: ${DEBUG:-false}
   BUGSINK_DSN: ${BUGSINK_DSN:-}
   # Tâches de fond exécutées par le service worker (file dans PostgreSQL).

@@ -5,10 +5,23 @@ from typing import List, Optional
 from app.database import get_db
 from app.models.models import PlanPaie, Utilisateur
 from app.schemas.plan_paie import PlanPaieCreate, PlanPaieUpdate, PlanPaieOut
-from app.services.audit import instantane, journaliser
+from app.services.audit import ACTEUR_CONSOLE, instantane, journaliser
+from app.services.cle_service import verifier_cle_service
 from app.services.security import get_current_user
 
+"""Plan de paie : lecture pour tout utilisateur connecté, écriture par la Console."""
+
 router = APIRouter(prefix="/plan-paie", tags=["Plan Comptable de Paie"])
+
+#: Écritures réservées à la Console (clé de service) : le référentiel est livré
+#: par les versions et ajusté par cabinet depuis la Console.
+console_router = APIRouter(
+    prefix="/internal/plan-paie",
+    tags=["Interne (Console)"],
+    include_in_schema=False,
+    dependencies=[Depends(verifier_cle_service)],
+)
+
 
 @router.get("", response_model=List[PlanPaieOut])
 def get_plans_paie(
@@ -43,19 +56,12 @@ def get_plan_paie(
         )
     return plan
 
-@router.post("", response_model=PlanPaieOut, status_code=status.HTTP_201_CREATED)
+@console_router.post("", response_model=PlanPaieOut, status_code=status.HTTP_201_CREATED)
 def create_plan_paie(
     plan_in: PlanPaieCreate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Crée un nouveau poste de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Crée un nouveau poste de paie."""
     # Vérifier l'unicité du code/pays
     existing = db.query(PlanPaie).filter(
         PlanPaie.code == plan_in.code,
@@ -70,26 +76,19 @@ def create_plan_paie(
     plan = PlanPaie(**plan_in.model_dump())
     db.add(plan)
     db.flush()
-    journaliser(db, "plan_paie.creer", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+    journaliser(db, "plan_paie.creer", objet_type="plan_paie", objet_id=plan.id, acteur_libelle=ACTEUR_CONSOLE,
                 apres=instantane(plan))
     db.commit()
     db.refresh(plan)
     return plan
 
-@router.put("/{plan_id}", response_model=PlanPaieOut)
+@console_router.put("/{plan_id}", response_model=PlanPaieOut)
 def update_plan_paie(
     plan_id: int,
     plan_in: PlanPaieUpdate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Met à jour un poste de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Met à jour un poste de paie."""
     plan = db.query(PlanPaie).filter(PlanPaie.id == plan_id).first()
     if not plan:
         raise HTTPException(
@@ -115,26 +114,19 @@ def update_plan_paie(
     avant = instantane(plan)
     for field, value in plan_in.model_dump(exclude_unset=True).items():
         setattr(plan, field, value)
-    journaliser(db, "plan_paie.modifier", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+    journaliser(db, "plan_paie.modifier", objet_type="plan_paie", objet_id=plan.id, acteur_libelle=ACTEUR_CONSOLE,
                 avant=avant, apres=instantane(plan))
 
     db.commit()
     db.refresh(plan)
     return plan
 
-@router.delete("/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
+@console_router.delete("/{plan_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_plan_paie(
     plan_id: int,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user)
+    db: Session = Depends(get_db)
 ):
-    """Supprime un poste de paie. Réservé aux administrateurs."""
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis."
-        )
-    
+    """Supprime un poste de paie."""
     plan = db.query(PlanPaie).filter(PlanPaie.id == plan_id).first()
     if not plan:
         raise HTTPException(
@@ -142,7 +134,7 @@ def delete_plan_paie(
             detail="Poste de paie introuvable."
         )
 
-    journaliser(db, "plan_paie.supprimer", objet_type="plan_paie", objet_id=plan.id, acteur=current_user,
+    journaliser(db, "plan_paie.supprimer", objet_type="plan_paie", objet_id=plan.id, acteur_libelle=ACTEUR_CONSOLE,
                 avant=instantane(plan))
     db.delete(plan)
     db.commit()

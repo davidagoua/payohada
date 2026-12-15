@@ -31,22 +31,18 @@ const form = ref({
   password: ''
 })
 
-const estAdminPlateforme = computed(() => !!user.value?.is_admin)
-const peutAdministrer = computed(
-  () => estAdminPlateforme.value || user.value?.role === 'cabinet'
-)
+const peutAdministrer = computed(() => user.value?.role === 'cabinet')
 
 const libelleRole = (role) =>
   role === 'cabinet' ? 'Administrateur du cabinet' : 'Gestionnaire de paie'
 
 const peutModifier = (membre) => {
   if (!membre || membre.id === user.value?.id) return false
-  if (estAdminPlateforme.value) return true
   return !membre.est_proprietaire
 }
 
-// Le rôle du propriétaire est figé, même pour l'administrateur plateforme :
-// le rétrograder laisserait son cabinet sans référent.
+// Le rôle du propriétaire est figé : le rétrograder laisserait son cabinet sans
+// référent.
 const peutChangerRole = (membre) =>
   peutModifier(membre) && !membre.est_proprietaire
 
@@ -417,7 +413,7 @@ onMounted(() => {
           sociétés qui lui sont affectées (fiche société, onglet Gestionnaires).
         </p>
         <p>
-          Le propriétaire du cabinet — le compte créé à l'inscription — ne peut être ni rétrogradé ni
+          Le propriétaire du cabinet — le compte créé à l'ouverture du cabinet — ne peut être ni rétrogradé ni
           désactivé.
         </p>
       </div>

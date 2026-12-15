@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Coque des écrans d'authentification (connexion, inscription,
+ * Coque des écrans d'authentification (connexion,
  * mot de passe oublié, réinitialisation).
  *
  * Elle porte la charte de la marque : un panneau latéral à l'encre navy

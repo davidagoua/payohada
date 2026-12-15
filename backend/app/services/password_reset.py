@@ -142,7 +142,7 @@ def purger_jetons_obsoletes(db: Session, jours: int = 7) -> int:
 def construire_lien_reinitialisation(jeton: str, base: Optional[str] = None) -> str:
     """URL à envoyer par email vers la page frontend de réinitialisation.
 
-    `base` : adresse de l'espace du compte (sous-domaine de son cabinet).
+    `base` : adresse de l'instance, par défaut `FRONTEND_BASE_URL`.
     """
     base = (base or settings.FRONTEND_BASE_URL or "").rstrip("/")
     return f"{base}/reset-password?token={jeton}"

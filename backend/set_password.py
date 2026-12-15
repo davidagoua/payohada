@@ -8,12 +8,9 @@ recréer le compte (donc sans perdre l'historique qui y est rattaché).
 
 Usage :
     python set_password.py --email utilisateur@exemple.ci --password '<secret>'
-    python set_password.py --email admin@exemple.ci --password '<secret>' --promouvoir
     python set_password.py --lister
 
 Options :
-    --promouvoir   Accorde en plus les droits d'administration (mot de passe
-                   de 12 caractères minimum exigé dans ce cas).
     --activer      Réactive un compte désactivé.
     --lister       Affiche les comptes et indique lesquels n'ont pas de mot de
                    passe (aucune modification).
@@ -37,7 +34,6 @@ def _lister(db) -> int:
             sans_mdp += 1
         print(
             f"  id={u.id:<4} {u.email:<44} rôle={u.role or '?':<8}"
-            f" admin={'oui' if u.is_admin else 'non':<4}"
             f" actif={'oui' if u.is_active else 'non':<4}"
             f" mot_de_passe={'ABSENT' if vide else 'défini'}"
         )
@@ -56,8 +52,6 @@ def main() -> int:
     )
     parser.add_argument("--email")
     parser.add_argument("--password")
-    parser.add_argument("--promouvoir", action="store_true",
-                        help="Accorde aussi les droits d'administration.")
     parser.add_argument("--activer", action="store_true",
                         help="Réactive le compte s'il est désactivé.")
     parser.add_argument("--doit-changer", action="store_true",
@@ -87,7 +81,7 @@ def main() -> int:
             print("Utilisez --lister pour voir les comptes existants.")
             return 1
 
-        minimum = 12 if (args.promouvoir or user.is_admin) else 8
+        minimum = 8
         try:
             validate_password_strength(args.password, minimum=minimum)
         except HTTPException as exc:
@@ -96,15 +90,11 @@ def main() -> int:
 
         user.hashed_password = get_password_hash(args.password)
         user.must_change_password = bool(args.doit_changer)
-        if args.promouvoir:
-            user.is_admin = True
         if args.activer:
             user.is_active = True
         db.commit()
 
         print(f"Mot de passe défini pour {user.email}.")
-        if args.promouvoir:
-            print("  → droits d'administration accordés.")
         if args.activer:
             print("  → compte réactivé.")
         if args.doit_changer:

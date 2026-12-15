@@ -88,13 +88,13 @@ Ce modèle remplace le modèle actuel de la Console :
 | Intégration « lot 0 » Supabase | `payohada-lot0/` | Obsolète : il cible l'ancienne application (GoTrue/PostgREST, authentification Supabase, `/env.json`) |
 | Healthcheck sur `/api/v1/health` | `stepHealth` dans `internal/jobs/steps.go` | À aligner avec le contrat de santé de la refonte (voir §14) |
 | Suspension par SQL applicatif | `hostctl set-suspended` → `UPDATE utilisateurs SET cabinet_suspendu` | À remplacer (voir §10) |
-| Usage par SQL applicatif | `hostctl usage` → tables `utilisateurs`/`dossiers`/`salaries`/`bulletins_paies`, filtre `is_admin` | À adapter (voir §11) |
+| Usage par SQL applicatif | `hostctl usage` → tables `utilisateurs`/`dossiers`/`salaries`/`bulletins_paies`, filtre `is_admin` (colonne supprimée par la migration `0006`) | À adapter (voir §11) |
 | Sauvegarde par `docker exec` dans `<prefixe>-db` | `hostctl db-dump`, `db-dump-all` | À réécrire pour le PostgreSQL mutualisé (voir §12) |
 | Dump avec l'utilisateur `supabase_admin` | `cmd/hostctl/main.go` | À supprimer |
 | Job de mise à jour | non implémenté | À implémenter (voir §7) |
 | Images backend + Caddy uniquement | `hostctl release-images` | Ajouter l'image du moteur Go |
 | Création du propriétaire via `/api/v1/internal/*` | `stepOwner`, `stepAddAdmin`, `creerCompte` | À conserver comme principe, mais le contrat doit être porté sur la refonte (authentification locale, pas Supabase) |
-| Deux administrateurs possibles | Console `admins` avec TOTP + application `is_admin` | La Console reste la seule administration plateforme ; le rôle `is_admin` applicatif disparaît à terme |
+| Deux administrateurs possibles | Console `admins` avec TOTP + application `is_admin` | **Fait** : la Console est la seule administration plateforme ; `is_admin` est supprimé de l'application (migration `0006`, qui supprime ces comptes) |
 
 Les décisions d'architecture à remplacer ou compléter :
 
@@ -535,7 +535,7 @@ Avec la nouvelle architecture :
 
 - le conteneur `<préfixe>-db` n'existe plus ; interroger le PostgreSQL
   mutualisé par le nom de la base du cabinet ;
-- `is_admin` disparaît à terme : ne plus filtrer sur cette colonne ;
+- `is_admin` n'existe plus (migration `0006`) : un SQL qui la filtre échoue ;
 - ne pas utiliser le rôle runtime pour la collecte : créer un rôle
   **lecture seule** dédié à l'usage, ou exposer un endpoint applicatif
   interne d'agrégats ;
@@ -659,9 +659,10 @@ applicative.
 | Sauvegardes | Service `sauvegardes/` encore présent ; accès dédié `SAUVEGARDE_DATABASE_URL` (le rôle DML ne peut pas faire `pg_dump`) | Le retirer de la pile applicative ; la Console le remplace |
 | Healthcheck | **Livré** : `GET /api/v1/health`, alias de `/api/v1/sante` | La Console garde `/api/v1/health` |
 | Création du propriétaire | **Livré** : `POST /api/v1/internal/proprietaire` et `POST /api/v1/internal/administrateurs`, `X-Service-Key` = `INTERNAL_SERVICE_KEY` ; `409` si ce compte existe déjà, `400` si l'adresse appartient à un autre compte ou si un autre propriétaire existe | Traiter `409` comme un succès, **pas** `400` ; mot de passe initial choisi par la Console, aucun e-mail envoyé par l'application |
-| Payload de création | **Confirmé** : `email`, `prenom`, `nom`, `mot_de_passe_initial` (≥ 8 caractères), `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet`, plus `sous_domaine` facultatif ; administrateurs : `email`, `prenom`, `nom`, `mot_de_passe_initial` | Réponse : `id`, `email`, `proprietaire_id`, `cabinet_nom`, `type_cabinet`, `must_change_password` |
+| Payload de création | **Confirmé** : `email`, `prenom`, `nom`, `mot_de_passe_initial` (≥ 8 caractères), `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet` (un `sous_domaine` envoyé est ignoré) ; administrateurs : `email`, `prenom`, `nom`, `mot_de_passe_initial` | Réponse : `id`, `email`, `proprietaire_id`, `cabinet_nom`, `type_cabinet`, `must_change_password` |
 | Endpoints internes | **Livré** sous `/api/v1/internal/*` ; 404 si `INTERNAL_SERVICE_KEY` est vide, 401 si la clé est absente ou fausse | Injecter `INTERNAL_SERVICE_KEY` (unique par cabinet) |
-| Isolation multi-cabinets | Encore une partie de l'application (rôles plateforme, sous-domaines, etc.) | Cible : suppression de la couche plateforme ; la Console est la seule administration du SaaS |
+| Isolation multi-cabinets | **Livré** : couche plateforme supprimée (`is_admin`, sous-domaines, `/api/v1/platform`, inscription publique `/auth/signup-cabinet`) ; migration `0006_sans_plateforme` | La Console est la seule administration du SaaS ; ne plus injecter `DOMAINES_PLATEFORME` ni envoyer `sous_domaine` |
+| Référentiels (constantes, plan de paie, modes de paiement) | **Livré** : lecture seule dans l'application ; écriture par la Console via `POST`/`PUT`/`DELETE` `/api/v1/internal/constantes[/{id}]`, `/internal/plan-paie[/{id}]`, `/internal/modes-paiement[/{id}]` (+ `GET /internal/modes-paiement` pour la liste complète), clé de service ; journalisé avec l'acteur `console` | Versionner les référentiels côté Console et les pousser par cabinet ; le seeder n'insère que les valeurs absentes et n'écrase jamais une valeur poussée |
 | Stockage fichiers | S3 mutualisé (`S3_*`), bucket par cabinet | Ne plus injecter `RUSTFS_*` ; fournir les variables `S3_*` du bucket du cabinet |
 | Redis | `REDIS_URL` mutualisé, préfixe par cabinet | La Console fournit l'URL et éventuellement `REDIS_PREFIXE` |
 | Initialisation données | Seeds idempotents au démarrage (DML) | Compatible avec un rôle runtime DML ; pas de DDL |
@@ -820,10 +821,6 @@ Indicatif, pour faciliter le découpage :
 
 ## 19. Hors périmètre de ce document
 
-- La suppression de la couche « plateforme » dans l'application (rôles
-  `is_admin`, sous-domaines, tableau de bord plateforme) est un chantier
-  applicatif à planifier ; la Console ne doit pas s'y substituer par des accès
-  directs à la base.
 - La refonte du frontend et les correctifs de calcul de paie relèvent du dépôt
   PayOHADA.
 - Les scripts de sauvegarde actuels peuvent être réutilisés comme base

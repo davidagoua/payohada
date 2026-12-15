@@ -1,7 +1,8 @@
 """Référentiel des modes de paiement des salaires.
 
 Lecture : tout utilisateur connecté (les établissements y choisissent leurs
-modes). Écriture : administrateur plateforme uniquement.
+modes) : les modes actifs. Écriture et liste complète : la Console
+(clé de service), sur `/internal/modes-paiement`.
 """
 from typing import List
 
@@ -12,10 +13,21 @@ from app.database import get_db
 from app.models.models import ModePaiement, Utilisateur
 from app.schemas.mode_paiement import ModePaiementCreate, ModePaiementOut, ModePaiementUpdate
 from app.services.modes_paiement import mode_utilise, normaliser_code
-from app.services.permissions import require_admin
+from app.services.audit import ACTEUR_CONSOLE, instantane, journaliser
+from app.services.cle_service import verifier_cle_service
 from app.services.security import get_current_user
 
 router = APIRouter(prefix="/modes-paiement", tags=["Modes de paiement"])
+
+#: Écritures réservées à la Console (clé de service) : le référentiel est livré
+#: par les versions et ajusté par cabinet depuis la Console.
+console_router = APIRouter(
+    prefix="/internal/modes-paiement",
+    tags=["Interne (Console)"],
+    include_in_schema=False,
+    dependencies=[Depends(verifier_cle_service)],
+)
+
 
 
 def _mode_ou_404(db: Session, mode_id: int) -> ModePaiement:
@@ -42,39 +54,45 @@ def lister_modes(
     db: Session = Depends(get_db),
     current_user: Utilisateur = Depends(get_current_user),
 ):
-    """Modes de paiement : tous pour la plateforme, les actifs pour les autres."""
-    query = db.query(ModePaiement)
-    if not current_user.is_admin:
-        query = query.filter(ModePaiement.est_actif.is_(True))
-    return query.order_by(ModePaiement.ordre, ModePaiement.libelle).all()
+    """Modes de paiement actifs."""
+    return (
+        db.query(ModePaiement).filter(ModePaiement.est_actif.is_(True))
+        .order_by(ModePaiement.ordre, ModePaiement.libelle).all()
+    )
 
 
-@router.post("", response_model=ModePaiementOut, status_code=status.HTTP_201_CREATED)
+@console_router.get("", response_model=List[ModePaiementOut])
+def lister_tous_les_modes(db: Session = Depends(get_db)):
+    """Tous les modes, actifs ou non."""
+    return db.query(ModePaiement).order_by(ModePaiement.ordre, ModePaiement.libelle).all()
+
+
+@console_router.post("", response_model=ModePaiementOut, status_code=status.HTTP_201_CREATED)
 def creer_mode(
     payload: ModePaiementCreate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    require_admin(current_user)
     donnees = payload.model_dump()
     donnees["code"] = _code_libre(db, payload.code)
     donnees["libelle"] = payload.libelle.strip()
     mode = ModePaiement(**donnees)
     db.add(mode)
+    db.flush()
+    journaliser(db, "mode_paiement.creer", objet_type="mode_paiement", objet_id=mode.id,
+                acteur_libelle=ACTEUR_CONSOLE, apres=instantane(mode))
     db.commit()
     db.refresh(mode)
     return mode
 
 
-@router.put("/{mode_id}", response_model=ModePaiementOut)
+@console_router.put("/{mode_id}", response_model=ModePaiementOut)
 def modifier_mode(
     mode_id: int,
     payload: ModePaiementUpdate,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    require_admin(current_user)
     mode = _mode_ou_404(db, mode_id)
+    avant = instantane(mode)
     donnees = payload.model_dump(exclude_unset=True)
     if "code" in donnees:
         donnees["code"] = _code_libre(db, donnees["code"], sauf_id=mode.id)
@@ -82,25 +100,27 @@ def modifier_mode(
         donnees["libelle"] = donnees["libelle"].strip()
     for champ, valeur in donnees.items():
         setattr(mode, champ, valeur)
+    journaliser(db, "mode_paiement.modifier", objet_type="mode_paiement", objet_id=mode.id,
+                acteur_libelle=ACTEUR_CONSOLE, avant=avant, apres=instantane(mode))
     db.commit()
     db.refresh(mode)
     return mode
 
 
-@router.delete("/{mode_id}", status_code=status.HTTP_204_NO_CONTENT)
+@console_router.delete("/{mode_id}", status_code=status.HTTP_204_NO_CONTENT)
 def supprimer_mode(
     mode_id: int,
-    db: Session = Depends(get_db),
-    current_user: Utilisateur = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
     """Supprime un mode jamais utilisé ; sinon, il faut le désactiver."""
-    require_admin(current_user)
     mode = _mode_ou_404(db, mode_id)
     if mode_utilise(db, mode.id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Ce mode de paiement est utilisé par des établissements ou des salariés : désactivez-le plutôt.",
         )
+    journaliser(db, "mode_paiement.supprimer", objet_type="mode_paiement", objet_id=mode.id,
+                acteur_libelle=ACTEUR_CONSOLE, avant=instantane(mode))
     db.delete(mode)
     db.commit()
     return None

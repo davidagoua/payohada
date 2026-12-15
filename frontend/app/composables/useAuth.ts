@@ -48,7 +48,6 @@ const profilDepuisApi = (u: any) => ({
   dossier_id: u.dossier_id ?? null,
   nom_dossier: u.nom_dossier ?? null,
   salarie_id: u.salarie_id ?? null,
-  is_admin: !!u.is_admin,
   is_active: u.is_active ?? true,
   cabinet_nom: u.cabinet_nom,
   cabinet_telephone: u.cabinet_telephone,
@@ -186,29 +185,6 @@ export const useAuth = () => {
     }
   }
 
-  const signupCabinet = async (formData: {
-    prenom: string
-    nom: string
-    email: string
-    password: string
-    cabinet_nom: string
-    cabinet_telephone?: string
-    cabinet_ville?: string
-  }) => {
-    loading.value = true
-    try {
-      const reponse = await appelAuth<any>('/auth/signup-cabinet', { method: 'POST', body: formData })
-      appliquerSession(reponse)
-      // Adresse de l'espace du nouveau cabinet (sous-domaine, si le
-      // cloisonnement est actif) : la page de connexion y redirige.
-      return { error: null, urlEspace: reponse.url_espace as string | undefined }
-    } catch (e: any) {
-      console.error('Erreur signup cabinet:', e)
-      return { error: e.data?.detail || e.message || 'Erreur lors de la création du compte cabinet.' }
-    } finally {
-      loading.value = false
-    }
-  }
 
   const logout = async () => {
     loading.value = true
@@ -261,7 +237,6 @@ export const useAuth = () => {
     rafraichir,
     jetonValide,
     login,
-    signupCabinet,
     logout,
     changePassword,
     getDefaultRedirect

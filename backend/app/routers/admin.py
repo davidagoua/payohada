@@ -1,12 +1,8 @@
 """Administration du cabinet : membres, rôles et accès.
 
-Deux niveaux d'administration coexistent :
-
-* l'**administrateur plateforme** (`is_admin`) n'y a pas accès : il gère les
-  cabinets depuis `/platform` ;
-* le **cabinet** (rôle `cabinet`) administre ses propres membres : le
-  propriétaire (gestionnaire référent, `cabinet_owner_id = NULL`) et les
-  comptes qui lui sont rattachés.
+Le **cabinet** (rôle `cabinet`) administre ses propres membres : le
+propriétaire (gestionnaire référent, `cabinet_owner_id = NULL`) et les comptes
+qui lui sont rattachés. L'administration du SaaS relève de la Console.
 
 Un membre promu au rôle `cabinet` devient co-administrateur : il accède aux
 sociétés du propriétaire et à cette page, sans pouvoir modifier le propriétaire.
@@ -26,7 +22,6 @@ from app.schemas.utilisateur import (
 )
 from app.services.email import send_email
 from app.services.email_templates import email_acces_cree, lien_connexion
-from app.services.espaces import sous_domaine_du_compte
 from app.services.permissions import (
     ROLE_CABINET,
     ROLE_GESTIONNAIRE_PAIE,
@@ -160,7 +155,6 @@ def creer_utilisateur(
         hashed_password=get_password_hash(pwd),
         supabase_uid=f"local-membre-{uuid.uuid4()}",
         is_active=True,
-        is_admin=False,
         must_change_password=must_change,
         role=payload.role,
         cabinet_owner_id=racine,
@@ -182,7 +176,7 @@ def creer_utilisateur(
         compte.email,
         pwd,
         None,
-        lien_connexion(sous_domaine_du_compte(compte, db)),
+        lien_connexion(),
         changement_requis=must_change,
         espace_libelle="Espace Cabinet",
         espace_usage=(
@@ -210,9 +204,8 @@ def modifier_utilisateur(
 ):
     """Change le rôle et/ou l'état d'activation d'un membre du cabinet.
 
-    Garde-fous : on ne modifie pas son propre compte, un administrateur
-    plateforme n'est modifiable que par un autre administrateur plateforme, et
-    le propriétaire du cabinet ne peut être ni rétrogradé ni désactivé.
+    Garde-fous : on ne modifie pas son propre compte, et le propriétaire du
+    cabinet ne peut être ni rétrogradé ni désactivé.
     """
     _require_admin_cabinet(current_user)
     cible = _cible_du_cabinet(db, current_user, user_id)
@@ -221,11 +214,6 @@ def modifier_utilisateur(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Vous ne pouvez pas modifier votre propre compte.",
-        )
-    if cible.is_admin and not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Un administrateur plateforme ne peut pas être modifié ici.",
         )
 
     racine = racine_cabinet(current_user)

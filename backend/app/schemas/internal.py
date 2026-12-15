@@ -17,7 +17,8 @@ class ProprietaireCreate(BaseModel):
     cabinet_telephone: Optional[str] = Field(default=None, max_length=30)
     cabinet_ville: Optional[str] = Field(default=None, max_length=100)
     type_cabinet: Literal["cabinet", "entreprise"] = "cabinet"
-    sous_domaine: Optional[str] = Field(default=None, max_length=63)
+    # `sous_domaine`, envoyé par les anciennes Consoles, est ignoré : l'adresse
+    # de l'instance est celle du cabinet (FRONTEND_BASE_URL).
 
 
 class AdministrateurCreate(BaseModel):

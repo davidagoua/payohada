@@ -21,7 +21,6 @@ class UtilisateurOut(UtilisateurBase):
     id: int
     supabase_uid: str
     is_active: bool
-    is_admin: bool
     salarie_id: Optional[int] = None
     nom_dossier: Optional[str] = None
     cabinet_nom: Optional[str] = None
@@ -110,14 +109,3 @@ class CompteGestionnaireCreate(CompteClientCreate):
     """
 
 
-class CabinetSignupRequest(BaseModel):
-    """Données nécessaires pour la création d'un compte cabinet."""
-    # Identité du responsable
-    prenom: str
-    nom: str
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    # Informations du cabinet
-    cabinet_nom: str
-    cabinet_telephone: Optional[str] = None
-    cabinet_ville: Optional[str] = None

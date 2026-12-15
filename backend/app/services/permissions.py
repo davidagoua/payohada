@@ -6,10 +6,9 @@ tous (`check_etablissement_ownership`, `check_salarie_ownership`,
 de rôle était recopiée dans cinq fichiers : ajouter un rôle demandait de
 retrouver chaque copie, et une seule oubliée ouvrait une brèche.
 
-L'administrateur plateforme (`is_admin`) gère le SaaS — cabinets, référentiels,
-indicateurs agrégés — mais n'a **aucun accès** aux sociétés, salariés et
-bulletins des cabinets : il n'est ni « staff » ni propriétaire d'un dossier,
-même si son compte porte le rôle `cabinet`.
+L'administration du SaaS (cabinets, référentiels, usage) est portée par la
+Console, hors de l'application : aucun compte de l'application n'a de droits
+au-delà de son cabinet.
 """
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_
@@ -29,11 +28,8 @@ STAFF_ROLES = (ROLE_CABINET, ROLE_GESTIONNAIRE_PAIE)
 
 
 def is_staff(user: Utilisateur) -> bool:
-    """Un gestionnaire de paie : cabinet ou gestionnaire affecté.
-
-    L'administrateur plateforme en est exclu : il ne produit pas la paie.
-    """
-    return not user.is_admin and user.role in STAFF_ROLES
+    """Un gestionnaire de paie : cabinet ou gestionnaire affecté."""
+    return user.role in STAFF_ROLES
 
 
 def require_staff(user: Utilisateur) -> None:
@@ -47,18 +43,10 @@ def require_staff(user: Utilisateur) -> None:
 
 def require_saisie_variables(user: Utilisateur) -> None:
     """Réserve la saisie des variables au cabinet, au gestionnaire et à l'entreprise."""
-    if not is_staff(user) and (user.is_admin or user.role != ROLE_CLIENT):
+    if not is_staff(user) and user.role != ROLE_CLIENT:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Saisie des variables non autorisée.",
-        )
-
-
-def require_admin(user: Utilisateur) -> None:
-    if not user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès interdit. Rôle administrateur requis.",
         )
 
 
@@ -88,8 +76,8 @@ def racine_cabinet(user: Utilisateur) -> int | None:
 
 
 def est_admin_cabinet(user: Utilisateur) -> bool:
-    """Peut administrer les membres d'un cabinet : rôle cabinet, hors plateforme."""
-    return not user.is_admin and user.role == ROLE_CABINET
+    """Peut administrer les membres d'un cabinet : rôle cabinet."""
+    return user.role == ROLE_CABINET
 
 
 def membres_du_cabinet(db: Session, user: Utilisateur):
@@ -133,13 +121,10 @@ def membres_du_cabinet(db: Session, user: Utilisateur):
 def peut_gerer_dossier(db: Session, user: Utilisateur, dossier: Dossier) -> bool:
     """Accès à un dossier, tous rôles confondus.
 
-    * administrateur plateforme : aucun ;
     * cabinet / gestionnaire de paie : propriétaire du dossier ou affecté ;
     * client : son entreprise ;
     * salarié : aucun accès au dossier (il passe par ses propres bulletins).
     """
-    if user.is_admin:
-        return False
     if user.role in STAFF_ROLES:
         if dossier.utilisateur_id == user.id or est_affecte(db, user, dossier.id):
             return True
@@ -154,8 +139,6 @@ def peut_gerer_dossier(db: Session, user: Utilisateur, dossier: Dossier) -> bool
 
 def dossiers_gérés(user: Utilisateur, db: Session):
     """Requête des dossiers visibles pour l'utilisateur, selon son rôle."""
-    if user.is_admin:
-        return db.query(Dossier).filter(False)
     if user.role in STAFF_ROLES:
         conditions = [
             Dossier.utilisateur_id == user.id,
@@ -221,7 +204,7 @@ _NOM_DOSSIER_MAX = 50
 
 def proprietaire_cabinet(db: Session, user: Utilisateur) -> Utilisateur | None:
     """Compte propriétaire du cabinet de l'utilisateur (lui-même s'il l'est)."""
-    if user.is_admin or user.role not in STAFF_ROLES:
+    if user.role not in STAFF_ROLES:
         return None
     if user.cabinet_owner_id:
         return db.query(Utilisateur).filter(Utilisateur.id == user.cabinet_owner_id).first()

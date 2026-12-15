@@ -31,7 +31,6 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.models import Utilisateur
 from app.services import stockage
-from app.services.espaces import cle_jeton_du_compte
 from app.services.security import create_access_token
 
 logger = logging.getLogger(__name__)
@@ -57,12 +56,8 @@ def _empreinte(jeton: str) -> str:
 
 
 def donnees_jeton(db: Session, user: Utilisateur) -> dict:
-    """Contenu du jeton d'accès : l'espace (`dom`) le lie à l'adresse du cabinet."""
-    donnees = {"sub": user.supabase_uid, "email": user.email}
-    espace = cle_jeton_du_compte(user, db)
-    if espace:
-        donnees["dom"] = espace
-    return donnees
+    """Contenu du jeton d'accès."""
+    return {"sub": user.supabase_uid, "email": user.email}
 
 
 def _emettre(db: Session, user: Utilisateur, famille: str) -> JetonsSession:

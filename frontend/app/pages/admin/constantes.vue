@@ -1,11 +1,8 @@
 <script setup>
-const { get, post, put, delete: apiDelete } = useApi()
-const toast = useToast()
-const { user } = useAuth()
+const { get } = useApi()
 
-// Les référentiels globaux sont consultables par le cabinet ; leur écriture
-// reste réservée à l'administrateur plateforme (l'API le vérifie aussi).
-const estAdminPlateforme = computed(() => !!user.value?.is_admin)
+// Référentiel en lecture seule : il suit les versions de PayOHADA et ses
+// ajustements par cabinet se font depuis la Console.
 
 definePageMeta({
   layout: 'default'
@@ -14,19 +11,6 @@ definePageMeta({
 const constantes = ref([])
 const loading = ref(false)
 const countryFilter = ref('CI')
-
-const showModal = ref(false)
-const isEditing = ref(false)
-const currentId = ref(null)
-
-const form = ref({
-  code: '',
-  description: '',
-  montant: 0.0,
-  unite: '',
-  pays: 'CI',
-  est_actif: true
-})
 
 const fetchConstantes = async () => {
   loading.value = true
@@ -37,54 +21,6 @@ const fetchConstantes = async () => {
     console.error('Error fetching constantes:', e)
   } finally {
     loading.value = false
-  }
-}
-
-const openCreateModal = () => {
-  isEditing.value = false
-  currentId.value = null
-  form.value = {
-    code: '',
-    description: '',
-    montant: 0.0,
-    unite: 'FCFA',
-    pays: countryFilter.value || 'CI',
-    est_actif: true
-  }
-  showModal.value = true
-}
-
-const openEditModal = (item) => {
-  isEditing.value = true
-  currentId.value = item.id
-  form.value = { ...item }
-  showModal.value = true
-}
-
-const handleSubmit = async () => {
-  try {
-    if (isEditing.value) {
-      await put(`/constantes/${currentId.value}`, form.value)
-      toast.add({ title: 'Succès', description: 'Constante mise à jour avec succès.', color: 'success' })
-    } else {
-      await post('/constantes', form.value)
-      toast.add({ title: 'Succès', description: 'Constante créée avec succès.', color: 'success' })
-    }
-    showModal.value = false
-    fetchConstantes()
-  } catch (e) {
-    console.error('Error submitting form:', e)
-  }
-}
-
-const handleDelete = async (id) => {
-  if (!confirm('Êtes-vous sûr de vouloir supprimer cette constante ?')) return
-  try {
-    await apiDelete(`/constantes/${id}`)
-    toast.add({ title: 'Succès', description: 'Constante supprimée avec succès.', color: 'success' })
-    fetchConstantes()
-  } catch (e) {
-    console.error('Error deleting constante:', e)
   }
 }
 
@@ -106,29 +42,19 @@ onMounted(() => {
           <p class="text-xs text-slate-500 mt-1">Configurez les taux et les plafonds de paie utilisés dans les calculs de cotisations.</p>
         </div>
       </div>
-      
-      <button
-        v-if="estAdminPlateforme"
-        @click="openCreateModal"
-        class="w-full md:w-auto px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2"
-      >
-        <Icon name="i-lucide-plus" class="w-4 h-4" />
-        <span>Nouvelle Constante</span>
-      </button>
     </div>
 
     <AdminNav />
 
-    <!-- Lecture seule pour le cabinet : l'écriture est réservée à la plateforme -->
+    <!-- Lecture seule : référentiel mis à jour avec PayOHADA -->
     <div
-      v-if="!estAdminPlateforme"
       class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 flex items-start gap-2"
     >
       <Icon name="i-lucide-eye" class="w-4 h-4 mt-0.5 text-slate-500 shrink-0" />
       <p>
         <span class="font-bold text-navy-900">Consultation seule.</span>
-        Les constantes de paie sont communes à la plateforme ; leur modification est
-        réservée à l'administrateur plateforme.
+        Ce référentiel suit la réglementation et est mis à jour avec PayOHADA.
+        Pour un ajustement propre à votre cabinet, contactez le support.
       </p>
     </div>
 
@@ -164,7 +90,7 @@ onMounted(() => {
       </div>
       
       <div v-else-if="constantes.length === 0" class="p-16 text-center text-slate-500 italic text-sm">
-        Aucune constante configurée pour ce pays.<template v-if="estAdminPlateforme"> Cliquez sur "Nouvelle Constante" pour commencer.</template>
+        Aucune constante configurée pour ce pays.
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -205,133 +131,7 @@ onMounted(() => {
               </span>
             </template>
           </Column>
-          <Column v-if="estAdminPlateforme" header="Actions" header-class="px-6 py-3.5 text-right" body-class="px-6 py-4 text-right text-xs font-medium space-x-2">
-            <template #body="{ data: item }">
-              <button
-                @click="openEditModal(item)"
-                class="text-navy-700 hover:text-navy-900 hover:bg-navy-50 p-1.5 rounded transition-colors"
-              >
-                <Icon name="i-lucide-pencil" class="w-4 h-4" />
-              </button>
-              <button
-                @click="handleDelete(item.id)"
-                class="text-red-500 hover:text-red-750 hover:bg-red-50 p-1.5 rounded transition-colors"
-              >
-                <Icon name="i-lucide-trash" class="w-4 h-4" />
-              </button>
-            </template>
-          </Column>
-          <Column v-else body-class="px-6 py-4 text-right text-xs text-slate-400">
-            <template #body>
-              —
-            </template>
-          </Column>
         </DataTable>
-      </div>
-    </div>
-
-    <!-- Modal Form (Tailwind UI Custom Modal) -->
-    <div v-if="showModal" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden animate-fade-in-up">
-        
-        <!-- Modal Header -->
-        <div class="px-6 py-4 bg-slate-50 border-b border-slate-150 flex justify-between items-center">
-          <h3 class="text-sm font-bold text-navy-900 uppercase tracking-wider">
-            {{ isEditing ? 'Modifier la Constante' : 'Créer une Constante' }}
-          </h3>
-          <button @click="showModal = false" class="text-slate-400 hover:text-slate-600">
-            <Icon name="i-lucide-x" class="w-5 h-5" />
-          </button>
-        </div>
-
-        <!-- Form fields -->
-        <form @submit.prevent="handleSubmit" class="p-6 space-y-4">
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Code Unique</label>
-              <InputText
-                v-model="form.code"
-                required
-                placeholder="ex: SMIG"
-                class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Pays de référence</label>
-              <Select
-                v-model="form.pays"
-                required=""
-                class="mt-1 block w-full text-sm"
-                :options="[
-                  { label: `Côte d'Ivoire (CI)`, value: 'CI' },
-                  { label: `Sénégal (SN)`, value: 'SN' },
-                  { label: `Burkina Faso (BF)`, value: 'BF' },
-                  { label: `Mali (ML)`, value: 'ML' }
-                ]"
-                option-label="label"
-                option-value="value"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Description</label>
-            <InputText
-              v-model="form.description"
-              required
-              placeholder="ex: Salaire Minimum Interprofessionnel Garanti"
-              class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-            />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Valeur / Montant</label>
-              <InputText
-                v-model.number="form.montant"
-                type="number"
-                step="0.01"
-                required
-                class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Unité</label>
-              <InputText
-                v-model="form.unite"
-                placeholder="ex: FCFA, %, heures"
-                class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center space-x-2 pt-2">
-            <Checkbox
-              v-model="form.est_actif"
-              id="est_actif"
-              binary
-            />
-            <label for="est_actif" class="text-xs font-semibold text-slate-700 select-none">Cette constante est active</label>
-          </div>
-
-          <!-- Actions -->
-          <div class="flex justify-end space-x-3 pt-4 border-t border-slate-150">
-            <button 
-              type="button" 
-              @click="showModal = false"
-              class="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 text-sm font-semibold"
-            >
-              Annuler
-            </button>
-            <button 
-              type="submit" 
-              class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold shadow-sm"
-            >
-              Sauvegarder
-            </button>
-          </div>
-        </form>
-
       </div>
     </div>
   </div>

@@ -15,7 +15,6 @@ from app.schemas.utilisateur import (
 )
 from app.services.email import send_email
 from app.services.email_templates import email_acces_cree, lien_connexion
-from app.services.espaces import sous_domaine_du_dossier
 from app.services.security import (
     get_current_user, get_password_hash, generate_password, validate_password_strength,
 )
@@ -309,7 +308,7 @@ def _envoyer_identifiants(
         compte.email,
         mot_de_passe,
         dossier.nom_dossier if dossier else None,
-        lien_connexion(sous_domaine_du_dossier(dossier)),
+        lien_connexion(),
         changement_requis=changement_requis,
         espace_libelle=espace_libelle,
         espace_usage=espace_usage,
@@ -367,7 +366,6 @@ def create_compte_client(
         hashed_password=get_password_hash(pwd),
         supabase_uid=f"local-client-{uuid.uuid4()}",
         is_active=True,
-        is_admin=False,
         must_change_password=must_change,
         role="client",
         dossier_id=dossier_id
@@ -534,7 +532,6 @@ def create_gestionnaire(
             hashed_password=get_password_hash(pwd),
             supabase_uid=f"local-gestionnaire-{uuid.uuid4()}",
             is_active=True,
-            is_admin=False,
             must_change_password=must_change,
             role=ROLE_GESTIONNAIRE_PAIE,
             cabinet_owner_id=racine,
