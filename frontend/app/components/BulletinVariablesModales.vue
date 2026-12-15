@@ -142,10 +142,10 @@ const openAcompteModal = (contratIds) => {
 
 /**
  * Applique la saisie à chaque contrat visé puis recalcule son bulletin.
- * `enregistrer(contratId)` envoie la variable ; `acompte(contratId)` donne
- * l'acompte à conserver lors du recalcul.
+ * `enregistrer(contratId)` envoie la variable ; `acompte` remplace l'acompte
+ * saisi. Sans lui, le serveur garde celui du bulletin.
  */
-const appliquerAuxCibles = async (enregistrer, acompte = acompteActuel) => {
+const appliquerAuxCibles = async (enregistrer, acompte) => {
   enCours.value = true
   let reussis = 0
   try {
@@ -156,7 +156,7 @@ const appliquerAuxCibles = async (enregistrer, acompte = acompteActuel) => {
           contrat_id: contratId,
           mois: Number(mois.value),
           annee: Number(annee.value),
-          acompte: Number(acompte(contratId)),
+          acompte,
           commentaire: 'Recalculé suite à modification des variables'
         })
         reussis++
@@ -251,7 +251,7 @@ const handleAddPrime = async () => {
 }
 
 const handleSaveAcompte = async () => {
-  if (await appliquerAuxCibles(null, () => acompteMontant.value)) {
+  if (await appliquerAuxCibles(null, Number(acompteMontant.value))) {
     acompteModalOpen.value = false
   }
 }

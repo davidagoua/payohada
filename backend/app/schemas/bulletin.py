@@ -69,7 +69,8 @@ class BulletinPaieCreate(BaseModel):
     mois: int
     annee: int
     commentaire: Optional[str] = None
-    acompte: Optional[float] = 0.0
+    #: Acompte saisi à la main. Absent : celui du bulletin existant est gardé ; 0 l'efface.
+    acompte: Optional[float] = None
 
 
 class BulletinCumulRow(BaseModel):

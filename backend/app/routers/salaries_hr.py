@@ -382,9 +382,7 @@ def auto_recalculate_payslips(db: Session, salarie_id: int, start_date: date, en
             ).first()
             if bulletin and bulletin.statut != "valide":
                 try:
-                    # Seule la part saisie est reprise : le moteur ajoute
-                    # lui-même les acomptes validés.
-                    calculate_payslip(db, contrat_id=c_id, mois=m, annee=y, acompte=bulletin.acompte_saisi)
+                    calculate_payslip(db, contrat_id=c_id, mois=m, annee=y)
                 except Exception as e:
                     logger.error(f"Erreur lors du recalcul automatique du bulletin pour le contrat {c_id}, période {m}/{y}: {e}")
 

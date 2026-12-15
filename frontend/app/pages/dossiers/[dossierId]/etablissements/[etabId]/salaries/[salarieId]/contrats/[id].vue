@@ -112,7 +112,8 @@ const bulletins = ref([])
 const showModal = ref(false)
 const calcMois = ref(new Date().getMonth() + 1)
 const calcAnnee = ref(new Date().getFullYear())
-const calcAcompte = ref(0.0)
+// Vide : l'acompte déjà saisi sur le bulletin est conservé.
+const calcAcompte = ref(null)
 const calcCommentaire = ref('')
 const calcLoading = ref(false)
 
@@ -210,7 +211,7 @@ const handleCalculateBulletin = async () => {
       contrat_id: Number(contratId),
       mois: Number(calcMois.value),
       annee: Number(calcAnnee.value),
-      acompte: Number(calcAcompte.value) || 0.0,
+      acompte: calcAcompte.value === '' ? null : calcAcompte.value,
       commentaire: calcCommentaire.value || null
     }
     const res = await post('/bulletins/calculer', payload)
@@ -221,7 +222,7 @@ const handleCalculateBulletin = async () => {
         color: 'success'
       })
       showModal.value = false
-      calcAcompte.value = 0.0
+      calcAcompte.value = null
       calcCommentaire.value = ''
       await fetchContratDetails()
     }
@@ -937,6 +938,7 @@ onMounted(() => {
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Acompte à déduire (FCFA)</label>
             <InputText v-model.number="calcAcompte" type="number" step="0.01" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono" />
+            <p class="text-[10px] text-slate-500 mt-1">Laissez vide pour garder l'acompte déjà saisi ; 0 l'efface. Les demandes d'acompte validées s'ajoutent automatiquement.</p>
           </div>
 
           <div>

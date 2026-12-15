@@ -1073,17 +1073,27 @@ def _acomptes_valides(db: Session, salarie_id: int, mois: int, annee: int) -> fl
     return round(float(total or 0.0), 2)
 
 
-def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: float = 0.0) -> BulletinPaie:
+def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: Optional[float] = None) -> BulletinPaie:
     """
     Calcule le bulletin de paie pour un contrat donné, un mois et une année.
     Si le bulletin existe déjà, il est recalculé et mis à jour.
+
+    `acompte` est la part saisie à la main. `None` garde celle du bulletin
+    existant ; 0 l'efface.
     """
     # 1. Récupération des données d'entrée
     (contrat, etab, salarie, absences, heures_sup, primes, options,
      avantage_nature) = _get_payroll_inputs(db, contrat_id, mois, annee)
 
     # Les acomptes validés s'ajoutent à l'avance éventuellement saisie à la main.
-    acompte_saisi = round(float(acompte or 0.0), 2)
+    if acompte is None:
+        existant = db.query(BulletinPaie).filter(
+            BulletinPaie.contrat_id == contrat_id,
+            BulletinPaie.mois == mois,
+            BulletinPaie.annee == annee,
+        ).first()
+        acompte = existant.acompte_saisi if existant else 0.0
+    acompte_saisi = round(float(acompte), 2)
     acompte = round(acompte_saisi + _acomptes_valides(
         db, contrat.salarie_id, mois, annee
     ), 2)

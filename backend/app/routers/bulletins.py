@@ -158,7 +158,6 @@ def calculate_dossier_bulletins_lot(
                 contrat_id=c.id,
                 mois=mois,
                 annee=annee,
-                acompte=0.0
             )
             bout = BulletinPaieOut.model_validate(bulletin)
             bout.cumuls = compute_bulletin_cumuls(db, bulletin)
@@ -245,7 +244,7 @@ def calculate_bulletin_paie(
             contrat_id=bulletin_in.contrat_id,
             mois=bulletin_in.mois,
             annee=bulletin_in.annee,
-            acompte=bulletin_in.acompte or 0.0
+            acompte=bulletin_in.acompte
         )
         if bulletin_in.commentaire:
             bulletin.commentaire = bulletin_in.commentaire

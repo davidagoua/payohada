@@ -67,7 +67,6 @@ const handleCalculateSelected = async () => {
         contrat_id: cId,
         mois: Number(selectedMois.value),
         annee: Number(selectedAnnee.value),
-        acompte: 0.0,
         commentaire: "Calcul groupé de la sélection"
       }
       await post('/bulletins/calculer', payload)
@@ -310,7 +309,6 @@ const handleCalculateSingle = async (contratId) => {
       contrat_id: contratId,
       mois: Number(selectedMois.value),
       annee: Number(selectedAnnee.value),
-      acompte: 0.0,
       commentaire: "Généré depuis la gestion des bulletins de l'établissement"
     }
     const res = await post('/bulletins/calculer', payload)
@@ -384,7 +382,6 @@ const handleCalculateAll = async () => {
         contrat_id: c.id,
         mois: Number(selectedMois.value),
         annee: Number(selectedAnnee.value),
-        acompte: 0.0,
         commentaire: "Calcul groupé automatique"
       }
       await post('/bulletins/calculer', payload)
