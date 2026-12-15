@@ -747,6 +747,8 @@ onMounted(() => {
           </div>
         </div>
 
+        <ContratRepriseConges :contrat-id="contratId" />
+
         <!-- Départ Salarié & Solde Tout Compte -->
         <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
           <h3 class="text-sm font-bold text-navy-900 border-b border-slate-100 pb-2">Départ & Solde Tout Compte</h3>

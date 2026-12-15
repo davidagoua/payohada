@@ -13,10 +13,11 @@ from app.schemas.variables import (
     HeureSupplementaireCreate, HeureSupplementaireOut,
     PrimeCreate, PrimeOut,
     OptionCreate, OptionOut,
-    VariableRepriseDossierCreate, VariableRepriseDossierOut,
+    VariableRepriseDossierCreate, VariableRepriseDossierOut, RepriseConges,
     PeriodePaieOut, PeriodePaieTransmettre, SalarieVariableRowOut,
     STATUTS_PERIODE
 )
+from app.services.conges import CODE_REPRISE_PRIS, CODE_REPRISE_SOLDE
 from app.services.security import get_current_user
 from app.services.permissions import ROLE_CLIENT, require_saisie_variables, require_staff
 from app.routers.contrats import check_contrat_ownership
@@ -211,6 +212,55 @@ def create_reprise(
     db.commit()
     db.refresh(reprise)
     return reprise
+
+
+def _lignes_reprise_conges(db: Session, contrat_id: int):
+    return db.query(VariableRepriseDossier).filter(
+        VariableRepriseDossier.contrat_id == contrat_id,
+        VariableRepriseDossier.code.in_((CODE_REPRISE_SOLDE, CODE_REPRISE_PRIS)),
+    )
+
+
+@router.get("/{contrat_id}/reprise-conges", response_model=Optional[RepriseConges])
+def get_reprise_conges(
+    contrat_id: int,
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(get_current_user)
+):
+    """Congés repris de l'ancien logiciel, pour l'année de reprise la plus récente."""
+    check_contrat_ownership(contrat_id, current_user.id, db)
+    lignes = _lignes_reprise_conges(db, contrat_id).order_by(VariableRepriseDossier.id).all()
+    if not lignes:
+        return None
+    annee = max(ligne.annee for ligne in lignes)
+    valeurs = {ligne.code: ligne.valeur for ligne in lignes if ligne.annee == annee}
+    return RepriseConges(
+        annee=int(annee), solde=valeurs.get(CODE_REPRISE_SOLDE), pris=valeurs.get(CODE_REPRISE_PRIS),
+    )
+
+
+@router.put("/{contrat_id}/reprise-conges", response_model=Optional[RepriseConges])
+def put_reprise_conges(
+    contrat_id: int,
+    reprise: RepriseConges,
+    db: Session = Depends(get_db),
+    current_user: Utilisateur = Depends(get_current_user)
+):
+    """Remplace la reprise des congés ; deux champs vides la suppriment."""
+    require_staff(current_user)
+    check_contrat_ownership(contrat_id, current_user.id, db)
+    _lignes_reprise_conges(db, contrat_id).delete(synchronize_session=False)
+    for code, valeur, libelle in (
+        (CODE_REPRISE_SOLDE, reprise.solde, f"Solde de congés au 31/12/{reprise.annee - 1}"),
+        (CODE_REPRISE_PRIS, reprise.pris, f"Congés pris en {reprise.annee} avant reprise"),
+    ):
+        if valeur is not None:
+            db.add(VariableRepriseDossier(
+                contrat_id=contrat_id, code=code, annee=str(reprise.annee),
+                valeur=valeur, libelle=libelle,
+            ))
+    db.commit()
+    return reprise if reprise.solde is not None or reprise.pris is not None else None
 
 
 # ─────────────────────────────────────────

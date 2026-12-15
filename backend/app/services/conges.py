@@ -9,16 +9,24 @@ from __future__ import annotations
 
 import calendar
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.models import Contrat, SalarieAbsence
+from app.models.models import Absence, Contrat, SalarieAbsence, VariableRepriseDossier
 from app.services.conges_gratification import JOURS_CONGES_PAR_MOIS
 
-#: Seul ce type d'absence consomme des congés payés.
+#: Seul ce type d'absence, sur la fiche du salarié, consomme des congés payés.
 TYPE_ABSENCE_CONGES = "Congés payés"
+
+#: Codes des congés payés dans les variables du mois, selon l'écran de saisie.
+CODES_CONGES_PAYES = ("CONGES", "CONGES_PAYES", "CP", "ABS_CP", "ABS_CONGES")
+
+#: Reprise d'un autre logiciel, rattachée à une année N : solde au 31/12/N-1 et
+#: jours pris en N avant la bascule.
+CODE_REPRISE_SOLDE = "CONGES_SOLDE"
+CODE_REPRISE_PRIS = "CONGES_PRIS"
 
 
 @dataclass(frozen=True)
@@ -77,7 +85,8 @@ def debut_anciennete(contrat: Contrat, annee: int) -> date:
 
 
 def _ventiler_par_annee(
-    acquis: float, pris: float, acquis_avant: float, pris_avant: float
+    acquis: float, pris: float, acquis_avant: float, pris_avant: float,
+    avec_reprise: bool = False,
 ) -> tuple[Optional[CongesPeriode], CongesPeriode]:
     """Sépare le report des années passées des droits de l'année en cours.
 
@@ -94,56 +103,149 @@ def _ventiler_par_annee(
             solde=round(droits - jours_pris, 2),
         )
 
-    annee_passee = periode(report, pris_sur_report) if acquis_avant or pris_avant else None
+    annee_passee = periode(report, pris_sur_report) if avec_reprise or acquis_avant or pris_avant else None
     return annee_passee, periode(acquis - acquis_avant, pris_annee - pris_sur_report)
 
 
-def solde_conges(db: Session, contrat: Contrat, annee: int, mois: int) -> SoldeConges:
-    """Droits acquis, jours pris et solde à la fin du mois demandé."""
-    debut = debut_anciennete(contrat, annee)
-    mois_anciennete = max(0, (annee - debut.year) * 12 + (mois - debut.month) + 1)
-    acquis = round(mois_anciennete * JOURS_CONGES_PAR_MOIS, 2)
+def est_conge_paye(code: Optional[str]) -> bool:
+    """Vrai si ce code d'absence, saisi dans les variables du mois, est un congé payé."""
+    return str(code or "").strip().upper() in CODES_CONGES_PAYES
 
-    _, dernier_jour = calendar.monthrange(annee, mois)
-    debut_reference = date(annee, mois, 1)
-    fin_reference = date(annee, mois, dernier_jour)
-    fin_annee_passee = date(annee - 1, 12, 31)
-    mois_avant = max(0, (annee - debut.year) * 12 - debut.month + 1)
-    acquis_avant = round(mois_avant * JOURS_CONGES_PAR_MOIS, 2)
 
-    pris = 0.0
-    pris_ce_mois = 0.0
-    pris_avant = 0.0
-    absences = (
-        db.query(SalarieAbsence)
+@dataclass(frozen=True)
+class RepriseConges:
+    """Situation des congés reprise de l'ancien logiciel."""
+    #: Année de reprise et solde au 31 décembre précédent ; `None` sans reprise.
+    annee: Optional[int]
+    solde: float
+    #: Jours pris dans l'année avant l'arrivée dans PayOHADA, par année.
+    pris: dict[int, float]
+
+
+def reprise_conges(db: Session, contrat: Contrat, annee: int) -> RepriseConges:
+    """Reprise la plus récente applicable à l'année demandée."""
+    soldes: dict[int, float] = {}
+    pris: dict[int, float] = {}
+    lignes = (
+        db.query(VariableRepriseDossier)
         .filter(
-            SalarieAbsence.salarie_id == contrat.salarie_id,
-            SalarieAbsence.type_absence == TYPE_ABSENCE_CONGES,
+            VariableRepriseDossier.contrat_id == contrat.id,
+            VariableRepriseDossier.code.in_((CODE_REPRISE_SOLDE, CODE_REPRISE_PRIS)),
         )
+        .order_by(VariableRepriseDossier.id)
         .all()
     )
-    for absence in absences:
-        debut_absence = _en_date(absence.date_debut_absence)
-        fin_absence = _en_date(absence.date_fin_absence)
-        if not debut_absence or not fin_absence:
+    for ligne in lignes:
+        if not str(ligne.annee or "").isdigit() or int(ligne.annee) > annee:
             continue
-        if debut_absence <= fin_reference:
-            pris += (min(fin_absence, fin_reference) - debut_absence).days + 1
-        if debut_absence <= fin_annee_passee:
-            pris_avant += (min(fin_absence, fin_annee_passee) - debut_absence).days + 1
-        if debut_absence <= fin_reference and fin_absence >= debut_reference:
-            pris_ce_mois += (
-                min(fin_absence, fin_reference) - max(debut_absence, debut_reference)
-            ).days + 1
+        cible = soldes if ligne.code == CODE_REPRISE_SOLDE else pris
+        cible[int(ligne.annee)] = float(ligne.valeur or 0.0)
 
-    annee_passee, annee_en_cours = _ventiler_par_annee(acquis, pris, acquis_avant, pris_avant)
+    annee_reprise = max(soldes, default=None)
+    return RepriseConges(
+        annee=annee_reprise,
+        solde=soldes.get(annee_reprise, 0.0),
+        pris={a: j for a, j in pris.items() if annee_reprise is None or a >= annee_reprise},
+    )
+
+
+def _jours_fiche_salarie(
+    db: Session, contrat: Contrat, depuis: Optional[date], jusqu_a: date
+) -> set[date]:
+    """Jours de congés enregistrés sur la fiche du salarié (demandes validées comprises)."""
+    jours: set[date] = set()
+    absences = db.query(SalarieAbsence).filter(
+        SalarieAbsence.salarie_id == contrat.salarie_id,
+        SalarieAbsence.type_absence == TYPE_ABSENCE_CONGES,
+    )
+    for absence in absences:
+        debut, fin = _en_date(absence.date_debut_absence), _en_date(absence.date_fin_absence)
+        if debut and fin:
+            jours |= _jours_entre(max(debut, depuis) if depuis else debut, min(fin, jusqu_a))
+    return jours
+
+
+def _jours_entre(debut: date, fin: date) -> set[date]:
+    return {debut + timedelta(days=i) for i in range((fin - debut).days + 1)}
+
+
+def _jours_variables_du_mois(
+    db: Session, contrat: Contrat, jours_fiche: set[date]
+) -> dict[tuple[int, int], float]:
+    """Congés saisis dans les variables d'un mois, par (année, mois).
+
+    Un congé déjà enregistré sur la fiche du salarié n'est pas compté une
+    seconde fois : seuls les jours qui n'y figurent pas sont retenus.
+    """
+    from app.services.payroll import _daily_hours
+
+    totaux: dict[tuple[int, int], float] = {}
+    for absence in db.query(Absence).filter(Absence.contrat_id == contrat.id):
+        if not est_conge_paye(absence.code) or not absence.mois or not str(absence.annee or "").isdigit():
+            continue
+        periode = (int(absence.annee), int(absence.mois))
+        debut, fin = _en_date(absence.date_debut), _en_date(absence.date_fin)
+        dates = _jours_entre(debut, fin) if debut and fin else set()
+
+        jours = float(absence.nbr_jour_by_user or 0.0)
+        if not jours and absence.nbr_heure_by_user:
+            jours = absence.nbr_heure_by_user / _daily_hours(contrat)
+        jours = jours or float(len(dates))
+
+        if dates:
+            jours *= len(dates - jours_fiche) / len(dates)
+        else:
+            jours -= sum((j.year, j.month) == periode for j in jours_fiche)
+        totaux[periode] = totaux.get(periode, 0.0) + max(0.0, jours)
+    return totaux
+
+
+def solde_conges(db: Session, contrat: Contrat, annee: int, mois: int) -> SoldeConges:
+    """Droits acquis, jours pris et solde à la fin du mois demandé.
+
+    Avec une reprise, tout ce qui précède l'année de reprise est remplacé par
+    le solde repris : ni droits ni congés antérieurs ne sont recomptés.
+    """
+    debut = debut_anciennete(contrat, annee)
+    mois_anciennete = max(0, (annee - debut.year) * 12 + (mois - debut.month) + 1)
+
+    reprise = reprise_conges(db, contrat, annee)
+    depuis = date(reprise.annee, 1, 1) if reprise.annee else None
+    debut_droits = debut
+    if depuis:
+        date_connue = contrat.date_anciennete or contrat.date_debut_contrat
+        debut_droits = max(debut, depuis) if date_connue else depuis
+
+    def acquis_a(annee_fin: int, mois_fin: int) -> float:
+        nb_mois = (annee_fin - debut_droits.year) * 12 + (mois_fin - debut_droits.month) + 1
+        return round(reprise.solde + max(0, nb_mois) * JOURS_CONGES_PAR_MOIS, 2)
+
+    fin_reference = date(annee, mois, calendar.monthrange(annee, mois)[1])
+    jours_fiche = _jours_fiche_salarie(db, contrat, depuis, fin_reference)
+    par_mois = {
+        periode: jours
+        for periode, jours in _jours_variables_du_mois(db, contrat, jours_fiche).items()
+        if periode <= (annee, mois) and (depuis is None or periode[0] >= depuis.year)
+    }
+    for jour in jours_fiche:
+        periode = (jour.year, jour.month)
+        par_mois[periode] = par_mois.get(periode, 0.0) + 1
+
+    pris = sum(par_mois.values()) + sum(reprise.pris.values())
+    pris_avant = sum(j for (a, _), j in par_mois.items() if a < annee) + sum(
+        j for a, j in reprise.pris.items() if a < annee
+    )
+    acquis = acquis_a(annee, mois)
+    annee_passee, annee_en_cours = _ventiler_par_annee(
+        acquis, pris, acquis_a(annee - 1, 12), pris_avant, avec_reprise=reprise.annee is not None,
+    )
 
     return SoldeConges(
         annee=annee,
         mois=mois,
         acquis=acquis,
         pris=round(pris, 2),
-        pris_ce_mois=round(pris_ce_mois, 2),
+        pris_ce_mois=round(par_mois.get((annee, mois), 0.0), 2),
         solde=round(acquis - pris, 2),
         mois_anciennete=mois_anciennete,
         debut_anciennete=debut,

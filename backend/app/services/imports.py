@@ -38,6 +38,7 @@ from app.models.models import (
     Salarie,
     VariableRepriseDossier,
 )
+from app.services.conges import CODE_REPRISE_PRIS, CODE_REPRISE_SOLDE
 
 MAX_IMPORT_BYTES = 25 * 1024 * 1024
 EXTENSIONS_AUTORISEES = {".xlsx", ".xlsm", ".csv"}
@@ -59,7 +60,12 @@ CODES_CUMUL_REPRISE = (
     "CUMUL_JOURS",
     "CUMUL_HEURES_SUPP",
     "CUMUL_ABSENCES",
+    CODE_REPRISE_SOLDE,
+    CODE_REPRISE_PRIS,
 )
+
+#: Seul le solde de congés peut être négatif (congés pris par anticipation).
+CODES_REPRISE_SIGNES = (CODE_REPRISE_SOLDE,)
 
 #: Format « cumuls salariés » : une ligne par salarié, une colonne par cumul.
 #: (clé du champ, code de reprise, libellé de colonne, alias reconnus)
@@ -76,7 +82,13 @@ COLONNES_CUMULS_SALARIES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("cumul_heures", "CUMUL_HEURES", "Heures", ("heures", "heures travaillees", "nb heures", "cumul heures")),
     ("cumul_heures_supp", "CUMUL_HEURES_SUPP", "Heures supplémentaires", ("heures supplementaires", "heures supp", "heures sup", "hs", "cumul heures supp")),
     ("cumul_absences", "CUMUL_ABSENCES", "Absences", ("absences", "jours absence", "jours d absence", "cumul absences")),
+    ("conges_solde", CODE_REPRISE_SOLDE, "Solde congés au 31/12 précédent", ("solde conges", "solde de conges", "solde conge", "reliquat conges", "report conges", "conges annee passee")),
+    ("conges_pris", CODE_REPRISE_PRIS, "Congés pris dans l'année avant reprise", ("conges pris", "jours conges pris", "jours de conges pris")),
 )
+AIDE_PAR_CODE_REPRISE = {
+    CODE_REPRISE_SOLDE: "Jours restants au 31 décembre de l'année précédant la colonne Année. Remplace tout l'historique antérieur.",
+    CODE_REPRISE_PRIS: "Jours déjà pris dans l'année avant l'arrivée dans PayOHADA, s'ils ne sont pas saisis sur la fiche du salarié.",
+}
 CODE_PAR_CHAMP_CUMUL = {cle: code for cle, code, _libelle, _aliases in COLONNES_CUMULS_SALARIES}
 LIBELLE_PAR_CHAMP_CUMUL = {cle: libelle for cle, _code, libelle, _aliases in COLONNES_CUMULS_SALARIES}
 
@@ -163,7 +175,7 @@ CHAMPS: dict[str, tuple[Champ, ...]] = {
         Champ("matricule", "Matricule salarié", True, "M0001", _aliases("Matricule salarié", "matricule", "matricule salarie")),
         Champ("numero_contrat", "N° contrat (facultatif)", False, "C0001", _aliases("N° contrat (facultatif)", "numero contrat", "contrat")),
         Champ("annee", "Année", True, "2026", _aliases("Année", "annee", "exercice")),
-        Champ("code", "Code cumul", True, "CUMUL_BRUT", _aliases("Code cumul", "code", "cumul"), "CUMUL_BRUT, CUMUL_BRUT_IMPOSABLE, CUMUL_BRUT_CNPS, CUMUL_BRUT_CONGES, CUMUL_IBS, CUMUL_RICF, CUMUL_CMU, CUMUL_RETRAITE, CUMUL_HEURES, CUMUL_JOURS, CUMUL_HEURES_SUPP, CUMUL_ABSENCES"),
+        Champ("code", "Code cumul", True, "CUMUL_BRUT", _aliases("Code cumul", "code", "cumul"), "CUMUL_BRUT, CUMUL_BRUT_IMPOSABLE, CUMUL_BRUT_CNPS, CUMUL_BRUT_CONGES, CUMUL_IBS, CUMUL_RICF, CUMUL_CMU, CUMUL_RETRAITE, CUMUL_HEURES, CUMUL_JOURS, CUMUL_HEURES_SUPP, CUMUL_ABSENCES, CONGES_SOLDE (jours restants au 31/12 de l'année précédente), CONGES_PRIS (jours pris dans l'année avant la reprise)"),
         Champ("valeur", "Valeur", True, "3500000", _aliases("Valeur", "montant", "cumul valeur")),
         Champ("libelle", "Libellé (facultatif)", False, "Cumul brut 2025", _aliases("Libellé (facultatif)", "libelle", "libellé")),
     ),
@@ -173,7 +185,7 @@ CHAMPS: dict[str, tuple[Champ, ...]] = {
         Champ("numero_contrat", "N° contrat (facultatif)", False, "C0001", _aliases("N° contrat (facultatif)", "numero contrat", "contrat")),
         Champ("annee", "Année", True, "2026", _aliases("Année", "annee", "exercice")),
         *(
-            Champ(cle, libelle, False, "", _aliases(libelle, *aliases), f"Cumul {code}. Laissez vide si non repris.")
+            Champ(cle, libelle, False, "", _aliases(libelle, *aliases), AIDE_PAR_CODE_REPRISE.get(code, f"Cumul {code}. Laissez vide si non repris."))
             for cle, code, libelle, aliases in COLONNES_CUMULS_SALARIES
         ),
     ),
@@ -192,7 +204,7 @@ TYPES_DESCRIPTIONS = {
     "salaries": "Fiches du personnel : identité, situation familiale, coordonnées, IBAN. L'établissement doit exister.",
     "contrats": "Contrats de travail : classification, dates, rémunération. Le salarié et l'établissement doivent exister.",
     "cumuls": "Cumuls de paie repris de l'ancien logiciel pour une bascule en cours d'année (brut, CNPS, ITS, congés, heures…).",
-    "cumuls_salaries": "Cumuls de reprise sur une ligne par salarié : une colonne par cumul (brut, brut imposable, IBS, RICF, CMU, retraite, jours…).",
+    "cumuls_salaries": "Cumuls de reprise sur une ligne par salarié : une colonne par cumul (brut, brut imposable, IBS, RICF, CMU, retraite, jours, congés…).",
 }
 
 
@@ -744,7 +756,7 @@ def _valider_cumuls(db: Session, dossier: Dossier, lignes: list[dict], mapping: 
         if valeur is None:
             erreurs.append(_erreur(index, "Valeur", "Valeur obligatoire.", None))
             continue
-        if valeur < 0:
+        if valeur < 0 and code_cumul not in CODES_REPRISE_SIGNES:
             erreurs.append(_erreur(index, "Valeur", "La valeur ne peut pas être négative.", valeur))
             continue
         contrat = _trouver_contrat_cumul(contrats, code_etab, matricule, numero)
@@ -810,7 +822,7 @@ def _valider_cumuls_salaries(db: Session, dossier: Dossier, lignes: list[dict], 
         if not renseignes:
             erreurs.append(_erreur(index, "Cumuls", "Aucun cumul renseigné sur cette ligne.", None))
             continue
-        negatifs = [cle for cle in renseignes if donnees[cle] < 0]
+        negatifs = [cle for cle in renseignes if donnees[cle] < 0 and CODE_PAR_CHAMP_CUMUL[cle] not in CODES_REPRISE_SIGNES]
         if negatifs:
             for cle in negatifs:
                 erreurs.append(_erreur(index, LIBELLE_PAR_CHAMP_CUMUL[cle], "La valeur ne peut pas être négative.", donnees[cle]))
