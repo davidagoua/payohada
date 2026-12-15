@@ -104,6 +104,39 @@ class AvantagesNatureDansLeBulletinTests(unittest.TestCase):
         # cotisations portent sur un brut plus élevé.
         self.assertLess(avec.net_a_payer, sans.net_a_payer)
 
+    # ── Résolution net → brut ─────────────────────────────────────────
+
+    def _passer_en_net(self, cible):
+        self.contrat.mode_calcul = "net"
+        self.contrat.type_salaire = "Mensuel"
+        self.contrat.salaire_mensuel = cible
+        self.db.commit()
+
+    def test_mode_net_atteint_la_cible_avec_un_logement(self):
+        """Le net négocié est versé en entier, en plus du logement fourni."""
+        self._passer_en_net(263_600.0)
+        self._avantage()
+        bulletin = calculate_payslip(self.db, self.contrat.id, 6, 2025)
+        lignes = self._lignes(bulletin)
+
+        self.assertAlmostEqual(bulletin.net_a_payer, 263_600.0, delta=0.11)
+        self.assertAlmostEqual(lignes["AN_LOGEMENT"].montant_pr, 60_000.0, places=2)
+        self.assertAlmostEqual(
+            lignes["RETENUE_AVANTAGES_NATURE"].montant_cs, 60_000.0, places=2
+        )
+
+    def test_mode_net_atteint_la_cible_avec_valeur_reelle_cnps(self):
+        """La cible tient aussi quand l'assiette CNPS diffère du brut fiscal."""
+        self._passer_en_net(263_600.0)
+        self._avantage(valeur_reelle_hors_vehicule_cnps=25_000.0)
+        bulletin = calculate_payslip(self.db, self.contrat.id, 6, 2025)
+        self.assertAlmostEqual(bulletin.net_a_payer, 263_600.0, delta=0.11)
+
+    def test_mode_net_sans_avantage_inchange(self):
+        self._passer_en_net(263_600.0)
+        bulletin = calculate_payslip(self.db, self.contrat.id, 6, 2025)
+        self.assertAlmostEqual(bulletin.net_a_payer, 263_600.0, delta=0.11)
+
     # ── Assiette CNPS ─────────────────────────────────────────────────
 
     def test_assiette_cnps_utilise_la_valeur_reelle(self):

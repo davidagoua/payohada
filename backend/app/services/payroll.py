@@ -1034,6 +1034,10 @@ def _calculate_payslip_raw(
         elif opt.code == "AUTRE_RETENUE":
             options_deductions_net += val
 
+    # Même retenue que sur le bulletin final : l'avantage, compris dans le brut,
+    # est déjà fourni en nature. L'omettre ferait manquer la cible d'autant.
+    avantages_imposables = avantages.avantage_imposable if avantages is not None else 0.0
+
     net_a_payer = (
         salaire_brut
         - cot_salariales
@@ -1042,6 +1046,7 @@ def _calculate_payslip_raw(
         + telephone_montant
         + options_gains_net
         - options_deductions_net
+        - avantages_imposables
     )
     return net_a_payer
 
