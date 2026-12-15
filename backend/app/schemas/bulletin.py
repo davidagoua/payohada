@@ -252,6 +252,8 @@ class SimulationPrimeInput(BaseModel):
     montant: float
     base: Optional[float] = None
     taux: Optional[float] = None
+    frais_justifies: bool = False
+    nombre: Optional[float] = None
 
 class SimulationInput(BaseModel):
     salaire_mensuel: Optional[float] = 0.0

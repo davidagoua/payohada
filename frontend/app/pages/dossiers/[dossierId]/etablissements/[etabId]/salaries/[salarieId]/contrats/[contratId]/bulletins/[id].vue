@@ -40,6 +40,8 @@ const primeMode = ref('direct')
 const primeBase = ref(0)
 const primeTaux = ref(0)
 const primeEstPersistant = ref(false)
+const primeJustifiee = ref(false)
+const primeNombre = ref(null)
 
 // Acompte state
 const acompteModalOpen = ref(false)
@@ -72,6 +74,8 @@ const optionsDisponibles = computed(() => {
     return item.type === 'A' && !excludedCodes.includes(item.code) && item.est_actif
   })
 })
+
+const primeRubrique = computed(() => primesDisponibles.value.find(p => p.code === primeCode.value) || null)
 
 watch(primeCode, (newCode) => {
   const match = primesDisponibles.value.find(p => p.code === newCode)
@@ -312,7 +316,9 @@ const handleAddPrime = async () => {
       taux: primeMode.value === 'calcul' ? (Number(primeTaux.value) || null) : null,
       mois: Number(bulletin.value.mois),
       annee: String(bulletin.value.annee),
-      est_persistant: primeEstPersistant.value
+      est_persistant: primeEstPersistant.value,
+      frais_justifies: primeJustifiee.value,
+      nombre: Number(primeNombre.value) || null
     }
     await post(`/contrats/${contratId}/primes`, payload)
     primeModalOpen.value = false
@@ -321,6 +327,8 @@ const handleAddPrime = async () => {
     primeBase.value = 0
     primeTaux.value = 0
     primeEstPersistant.value = false
+    primeJustifiee.value = false
+    primeNombre.value = null
     await handleRecalculate()
   } catch (e) {
     console.error(e)
@@ -394,6 +402,25 @@ const handleDeleteOption = async (optionId) => {
     await handleRecalculate()
   } catch (e) {
     console.error(e)
+  }
+}
+
+const rubriqueDe = prime => planPaieItems.value.find(r => r.code === String(prime.code || '').toUpperCase())
+
+const handleToggleJustifie = async (prime) => {
+  try {
+    // L'API garde la valeur des champs absents (base, taux, répétition…).
+    await put(`/contrats/primes/${prime.id}`, {
+      code: prime.code,
+      montant: Number(prime.montant),
+      mois: Number(prime.mois),
+      annee: String(prime.annee),
+      frais_justifies: !prime.frais_justifies
+    })
+    await fetchVariables()
+    await handleRecalculate()
+  } catch (e) {
+    console.error('Error toggling prime justification:', e)
   }
 }
 
@@ -1240,8 +1267,12 @@ onMounted(() => {
                 <div>
                   <span class="font-bold text-slate-800 uppercase">{{ p.libelle }}</span>
                   <span class="block text-[10px] text-slate-500 font-mono">
-                    {{ formatXOF(p.montant) }}
+                    {{ formatXOF(p.montant) }}<template v-if="p.nombre"> · {{ p.nombre }} unités</template>
                   </span>
+                  <label v-if="demandeJustificatif(rubriqueDe(p))" class="mt-1 flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+                    <Checkbox :model-value="!!p.frais_justifies" binary @change="handleToggleJustifie(p)" />
+                    Frais justifiés (exonération ITS)
+                  </label>
                 </div>
               </div>
               <button @click="handleDeletePrime(p.id)" class="text-red-650 hover:text-red-750 p-1 cursor-pointer">
@@ -1457,6 +1488,7 @@ onMounted(() => {
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Libellé (Affiché sur le bulletin)</label>
                 <InputText v-model="primeLibelle" placeholder="Ex: Prime de rendement" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm focus:ring-green-500 focus:border-green-500 bg-white" />
               </div>
+            <PrimeRegime v-model:justifie="primeJustifiee" v-model:nombre="primeNombre" :rubrique="primeRubrique" class="col-span-2" />
             <div class="flex items-center space-x-2 pt-2">
               <Checkbox v-model="primeEstPersistant" id="prime_est_persistant" binary />
               <label for="prime_est_persistant" class="text-xs font-semibold uppercase tracking-wider text-slate-500 cursor-pointer">

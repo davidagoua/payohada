@@ -17,6 +17,9 @@ from app.services.avantages_nature import (
 from typing import Optional, Sequence
 
 from app.services.conges import est_conge_remunere
+from app.services.regimes_primes import (
+    SMIG_MENSUEL, TAUX_FORFAIT, TRANSPORT, evaluer_bases, regimes_des_primes,
+)
 from app.services.transport import Transport, evaluer_transport, libelle_transport, plafond_transport
 
 logger = logging.getLogger(__name__)
@@ -713,10 +716,17 @@ def _lecteur_constantes(db: Session, pays_code: str):
     return get_val
 
 
-def _transport_du_mois(etab: Etablissement, contrat: Contrat, primes: Sequence[Prime], constante) -> Transport:
+def _transport_du_mois(etab: Etablissement, contrat: Contrat, primes: Sequence[Prime], constante, regimes) -> Transport:
     adresse = getattr(etab, "adresse", None) if etab is not None else None
     plafond = plafond_transport(adresse.ville if adresse else None, constante)
-    return evaluer_transport(contrat.indemnite_transport, primes, plafond)
+    codes = {code for code, regime in regimes.items() if regime.its == TRANSPORT}
+    return evaluer_transport(contrat.indemnite_transport, primes, plafond, codes)
+
+
+def _avantages_dans_le_brut(avantages: Optional[ResultatAvantagesNature], options: Sequence[Option]) -> float:
+    """Avantages en nature compris dans le brut, hors rémunération en espèces."""
+    saisis = sum(o.valeur_numerique or 0.0 for o in options if o.code.startswith("AVANTAGE_"))
+    return saisis + (avantages.avantage_imposable if avantages is not None else 0.0)
 
 
 def _calculate_cnps_cotisations(
@@ -728,6 +738,7 @@ def _calculate_cnps_cotisations(
     salaire_brut: float,
     assiette_cnps: Optional[float] = None,
     primes: Sequence[Prime] = (),
+    avantages_en_nature: float = 0.0,
 ) -> tuple[list[LigneBulletinPaie], float, float, float]:
     """Calcule les cotisations sociales, taxes et impôts (zone UEMOA).
 
@@ -736,9 +747,9 @@ def _calculate_cnps_cotisations(
     la valeur retournée (et stockée sur le bulletin) est donc le brut retenu
     pour l'ITS, afin qu'elle ne puisse pas diverger de l'impôt calculé.
 
-    L'indemnité de transport sort des bases dans la limite du plafond de la
-    ville ; son excédent y entre, qu'elle soit au contrat ou saisie en prime
-    (`primes` sert à la reconnaître).
+    Le transport, la dotation téléphonique et les primes à régime particulier
+    (`primes`) font diverger les deux bases du brut : voir `evaluer_bases`.
+    `avantages_en_nature` est leur part dans le brut.
     """
     cotisations_salariales_totales = 0.0
     cotisations_patronales_totales = 0.0
@@ -782,9 +793,18 @@ def _calculate_cnps_cotisations(
     # le fisc applique un barème forfaitaire, la CNPS la valeur réelle.
     assiette_sociale = salaire_brut if assiette_cnps is None else assiette_cnps
 
-    # Transport : l'excédent du plafond entre dans les deux bases.
-    ajustement_transport = _transport_du_mois(etab, contrat, primes, get_val).ajustement_base
-    assiette_sociale = max(0.0, assiette_sociale + ajustement_transport)
+    regimes = regimes_des_primes(db, primes, pays_code)
+    ajustement = evaluer_bases(
+        brut=salaire_brut,
+        avantages_en_nature=avantages_en_nature,
+        transport=_transport_du_mois(etab, contrat, primes, get_val, regimes),
+        telephone=contrat.dotation_telephonique or 0.0,
+        primes=primes,
+        regimes=regimes,
+        taux_forfait=get_val(*TAUX_FORFAIT),
+        smig_mensuel=get_val(*SMIG_MENSUEL),
+    )
+    assiette_sociale = max(0.0, assiette_sociale + ajustement.cnps)
 
     # 1. CNPS Retraite Salariale & Patronale (calculée en premier pour déduire du brut imposable)
     base_retraite = min(assiette_sociale, cnps_retraite_plafond) if assiette_sociale > 0 else 0.0
@@ -799,7 +819,7 @@ def _calculate_cnps_cotisations(
     # les cotisations et l'ITS se calculent donc sur le même brut.
     # Le champ `net_imposable` conserve son nom en base, mais il porte cette
     # base (le brut imposable) : c'est la valeur réellement utilisée pour l'ITS.
-    net_imposable = max(0.0, salaire_brut + ajustement_transport)
+    net_imposable = max(0.0, salaire_brut + ajustement.its)
 
     # 2. Calcul de l'ITS (IBS puis RICF) sur le brut imposable
     its_brut, parts, ricf_applicable = calculer_its(
@@ -1049,6 +1069,7 @@ def _calculate_payslip_raw(
         db, bulletin_id, etab, contrat, salarie, salaire_brut,
         assiette_cnps=_assiette_cnps(salaire_brut, avantages),
         primes=primes,
+        avantages_en_nature=_avantages_dans_le_brut(avantages, options),
     )
 
     # Calcul temporaire des lignes complémentaires
@@ -1255,10 +1276,12 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
         db, bulletin.id, etab, contrat, salarie, salaire_brut,
         assiette_cnps=_assiette_cnps(salaire_brut, avantages),
         primes=primes,
+        avantages_en_nature=_avantages_dans_le_brut(avantages, options),
     )
 
     # 5. Calcul des lignes complémentaires (non-salary / allowances / post-tax deductions)
     lignes_sup = []
+    pays_code = _resolve_pays_code(db, etab)
     transport_montant = contrat.indemnite_transport or 0.0
     if transport_montant > 0:
         lignes_sup.append(
@@ -1266,7 +1289,8 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
                 bulletin_id=bulletin.id,
                 code="TRANSPORT",
                 libelle=libelle_transport(_transport_du_mois(
-                    etab, contrat, primes, _lecteur_constantes(db, _resolve_pays_code(db, etab)),
+                    etab, contrat, primes, _lecteur_constantes(db, pays_code),
+                    regimes_des_primes(db, primes, pays_code),
                 )),
                 base_s=26.0,
                 taux_s=round(transport_montant / 26.0, 2),

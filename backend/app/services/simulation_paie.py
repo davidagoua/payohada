@@ -5,6 +5,9 @@ from app.models.models import Constante
 from app.schemas.bulletin import BulletinCumuls, BulletinCumulRow, LigneSimulationOut, SimulationInput, SimulationOut
 from app.services.conges import est_conge_remunere
 from app.services.payroll import calculer_its, resoudre_brut_et_sursalaire
+from app.services.regimes_primes import (
+    SMIG_MENSUEL, TAUX_FORFAIT, TRANSPORT, evaluer_bases, regimes_des_primes,
+)
 from app.services.transport import evaluer_transport, libelle_transport, plafond_transport
 
 
@@ -193,11 +196,24 @@ def _simuler_noyau(
     # salariale CNPS/CMU n'est plus déductible depuis la réforme de 2024),
     # barème progressif puis RICF selon la situation familiale.
     ricf_par_part = abs(get_val("RICF_MONTANT", -11000.0))
-    # Transport : exonéré jusqu'au plafond de la ville, excédent soumis.
+    # Mêmes règles que le bulletin pour le transport, le téléphone et les primes.
+    regimes = regimes_des_primes(db, sim_in.primes, pays_code)
     transport = evaluer_transport(
         sim_in.indemnite_transport, sim_in.primes, plafond_transport(sim_in.ville, get_val),
+        {code for code, regime in regimes.items() if regime.its == TRANSPORT},
     )
-    net_imposable = max(0.0, salaire_brut + transport.ajustement_base)
+    ajustement = evaluer_bases(
+        brut=salaire_brut,
+        avantages_en_nature=0.0,
+        transport=transport,
+        telephone=sim_in.dotation_telephonique or 0.0,
+        primes=sim_in.primes,
+        regimes=regimes,
+        taux_forfait=get_val(*TAUX_FORFAIT),
+        smig_mensuel=get_val(*SMIG_MENSUEL),
+    )
+    net_imposable = max(0.0, salaire_brut + ajustement.its)
+    assiette_cnps = max(0.0, salaire_brut + ajustement.cnps)
     ibs_montant, parts_its, ricf_applicable = calculer_its(
         net_imposable,
         sim_in.situation_matrimoniale,
@@ -236,7 +252,7 @@ def _simuler_noyau(
     cotisations_salariales_totales += ricf_montant
 
     # 3. CNPS Retraite
-    base_retraite = min(net_imposable, cnps_retraite_plafond) if net_imposable > 0 else 0.0
+    base_retraite = min(assiette_cnps, cnps_retraite_plafond)
     montant_retraite_s = base_retraite * (cnps_retraite_taux_s / 100.0)
     montant_retraite_p = base_retraite * (cnps_retraite_taux_p / 100.0)
     cotisations_salariales_totales += montant_retraite_s
@@ -306,7 +322,7 @@ def _simuler_noyau(
     )
 
     # 8. CNPS PF Patronale
-    base_pf = min(net_imposable, cnps_pf_plafond) if net_imposable > 0 else 0.0
+    base_pf = min(assiette_cnps, cnps_pf_plafond)
     montant_pf_p = base_pf * (cnps_pf_taux_p / 100.0)
     cotisations_patronales_totales += montant_pf_p
     lignes.append(
@@ -320,7 +336,7 @@ def _simuler_noyau(
     )
 
     # 9. CNPS AT Patronale
-    base_at = min(net_imposable, cnps_at_plafond) if net_imposable > 0 else 0.0
+    base_at = min(assiette_cnps, cnps_at_plafond)
     montant_at_p = base_at * (taux_at_patronal / 100.0)
     cotisations_patronales_totales += montant_at_p
     lignes.append(
@@ -334,7 +350,7 @@ def _simuler_noyau(
     )
 
     # 10. CNPS Maternité Patronale
-    base_mat = min(net_imposable, cnps_maternite_plafond) if net_imposable > 0 else 0.0
+    base_mat = min(assiette_cnps, cnps_maternite_plafond)
     montant_mat_p = base_mat * (cnps_maternite_taux_p / 100.0)
     cotisations_patronales_totales += montant_mat_p
     lignes.append(

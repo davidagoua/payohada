@@ -50,14 +50,16 @@ def plafond_transport(ville: Optional[str], constante: Callable[[str, float], fl
     return constante(*PLAFOND_AUTRES)
 
 
-def evaluer_transport(montant_contrat: Optional[float], primes, plafond: float) -> Transport:
+def evaluer_transport(montant_contrat: Optional[float], primes, plafond: float, codes=()) -> Transport:
     """Répartit le transport du mois entre part exonérée et part imposable.
 
     Une prime est du transport lorsque son code contient « TRANSPORT »
-    (`PRIME_TRANSPORT` dans l'espace entreprise).
+    (`PRIME_TRANSPORT` dans l'espace entreprise) ou figure dans `codes`, les
+    rubriques au régime transport du plan de paie.
     """
     dans_le_brut = sum(
-        prime.montant or 0.0 for prime in primes if "TRANSPORT" in (prime.code or "").upper()
+        prime.montant or 0.0 for prime in primes
+        if "TRANSPORT" in (prime.code or "").upper() or (prime.code or "").strip().upper() in codes
     )
     total = (montant_contrat or 0.0) + dans_le_brut
     exonere = min(max(0.0, total), max(0.0, plafond))

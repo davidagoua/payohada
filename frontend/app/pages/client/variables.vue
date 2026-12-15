@@ -46,7 +46,8 @@ const absenceForm = ref({
 const primeForm = ref({
   code: 'PRIME_RENDEMENT',
   montant: 0,
-  libelle: 'Prime de rendement'
+  libelle: 'Prime de rendement',
+  nombre: null
 })
 const transmitNotes = ref('')
 const transmitting = ref(false)
@@ -192,7 +193,8 @@ const openPrimeModal = (lignes) => {
     code: 'PRIME_RENDEMENT',
     // En groupe, pas de montant suggéré : il s'appliquerait à tous les salariés.
     montant: cibles.value.length > 1 ? 0 : 25000,
-    libelle: 'Prime de rendement'
+    libelle: 'Prime de rendement',
+    nombre: null
   }
   primeModalOpen.value = true
 }
@@ -264,7 +266,8 @@ const submitPrime = async () => {
   const ok = await enregistrerPourCibles('primes', {
     code: primeForm.value.code,
     montant: parseFloat(primeForm.value.montant),
-    libelle: primeForm.value.libelle || primeForm.value.code
+    libelle: primeForm.value.libelle || primeForm.value.code,
+    nombre: primeForm.value.code === 'PRIME_PANIER' ? (Number(primeForm.value.nombre) || null) : null
   }, 'Prime')
   if (ok) primeModalOpen.value = false
 }
@@ -870,6 +873,7 @@ const handleImportExcel = async (event) => {
                 { label: `Prime de rendement / performance`, value: 'PRIME_RENDEMENT' },
                 { label: `Indemnité de transport exceptionnelle`, value: 'PRIME_TRANSPORT' },
                 { label: `Prime de panier / repas`, value: 'PRIME_PANIER' },
+                { label: `Prime de salissure`, value: 'PRIME_SALISSURE' },
                 { label: `Prime exceptionnelle`, value: 'PRIME_EXC' },
                 { label: `Gratification / 13e mois`, value: 'GRATIFICATION' },
                 { label: `Acompte sur salaire (Déduction)`, value: 'AVANCE_ACOMPTE' }
@@ -887,6 +891,12 @@ const handleImportExcel = async (event) => {
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Montant (FCFA) :</label>
             <InputText v-model.number="primeForm.montant" type="number" step="1000" min="0" class="w-full bg-white border border-slate-300 rounded px-3 py-1.5 text-xs font-bold" />
+          </div>
+
+          <div v-if="primeForm.code === 'PRIME_PANIER'">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nombre de paniers :</label>
+            <InputText v-model.number="primeForm.nombre" type="number" min="0" class="w-full bg-white border border-slate-300 rounded px-3 py-1.5 text-xs font-bold" />
+            <p class="mt-1 text-[11px] text-slate-500">Sert à calculer la part exonérée de CNPS.</p>
           </div>
         </div>
       </template>

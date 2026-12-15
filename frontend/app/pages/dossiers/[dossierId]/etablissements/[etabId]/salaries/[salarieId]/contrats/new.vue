@@ -406,6 +406,7 @@ onMounted(() => {
                 fieldErrors.dotation_telephonique ? 'border-red-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-red-50/30' : 'border-slate-300 focus:ring-2 focus:ring-green-500 focus:border-green-500'
               ]"
             />
+            <p class="mt-1 text-xs text-slate-500">Soumise à l'ITS et à la CNPS. Téléphone professionnel justifié : saisissez plutôt la prime « Téléphone professionnel ».</p>
             <p v-if="fieldErrors.dotation_telephonique" class="mt-1 text-xs text-red-650 font-medium">{{ fieldErrors.dotation_telephonique }}</p>
           </div>
         </div>

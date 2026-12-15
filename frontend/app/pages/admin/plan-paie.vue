@@ -29,6 +29,10 @@ const form = ref({
   imprimable: true,
   compte_debit: '',
   compte_credit: '',
+  regime_its: 'IMPOSABLE',
+  regime_cnps: 'SOUMIS',
+  franchise_cnps_heures: null,
+  franchise_cnps_par_unite: false,
   pays: 'CI',
   est_actif: true
 })
@@ -58,6 +62,10 @@ const openCreateModal = () => {
     imprimable: true,
     compte_debit: '',
     compte_credit: '',
+    regime_its: 'IMPOSABLE',
+    regime_cnps: 'SOUMIS',
+    franchise_cnps_heures: null,
+    franchise_cnps_par_unite: false,
     pays: countryFilter.value || 'CI',
     est_actif: true
   }
@@ -67,11 +75,22 @@ const openCreateModal = () => {
 const openEditModal = (item) => {
   isEditing.value = true
   currentId.value = item.id
-  form.value = { ...item }
+  form.value = {
+    ...item,
+    regime_its: item.regime_its || 'IMPOSABLE',
+    regime_cnps: item.regime_cnps || 'SOUMIS'
+  }
   showModal.value = true
 }
 
 const handleSubmit = async () => {
+  const avecFranchise = form.value.type === 'B' && form.value.regime_cnps === 'FRANCHISE'
+  if (avecFranchise && !(Number(form.value.franchise_cnps_heures) > 0)) {
+    toast.add({ title: 'Validation', description: 'Indiquez la franchise CNPS en nombre de SMIG horaires.', color: 'warning' })
+    return
+  }
+  form.value.franchise_cnps_heures = avecFranchise ? Number(form.value.franchise_cnps_heures) : null
+  if (!avecFranchise) form.value.franchise_cnps_par_unite = false
   try {
     if (isEditing.value) {
       await put(`/plan-paie/${currentId.value}`, form.value)
@@ -211,6 +230,11 @@ onMounted(() => {
           <Column header="Libellé" header-class="px-6 py-3.5 text-left" body-class="px-6 py-4 text-xs font-semibold">
             <template #body="{ data: item }">
               {{ item.libelle }}
+            </template>
+          </Column>
+          <Column header="Régime" header-class="px-6 py-3.5 text-left" body-class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
+            <template #body="{ data: item }">
+              {{ item.type === 'B' && item.regime_its ? resumeRegime(item) : '—' }}
             </template>
           </Column>
           <Column header="Calcul" header-class="px-6 py-3.5 text-left" body-class="px-6 py-4 text-xs text-slate-500">
@@ -401,6 +425,32 @@ onMounted(() => {
                 class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-green-500"
               />
             </div>
+          </div>
+
+          <div v-if="form.type === 'B'" class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Régime ITS</label>
+                <Select v-model="form.regime_its" class="mt-1 block w-full text-sm" :options="REGIMES_ITS" option-label="label" option-value="value" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Régime CNPS</label>
+                <Select v-model="form.regime_cnps" class="mt-1 block w-full text-sm" :options="REGIMES_CNPS" option-label="label" option-value="value" />
+              </div>
+            </div>
+            <div v-if="form.regime_cnps === 'FRANCHISE'" class="grid grid-cols-2 gap-4 items-end">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Franchise (× SMIG horaire)</label>
+                <InputText v-model.number="form.franchise_cnps_heures" type="number" min="0" step="0.5" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono" />
+              </div>
+              <label class="flex items-center space-x-1.5 pb-2 text-xs font-semibold text-slate-700 select-none">
+                <Checkbox v-model="form.franchise_cnps_par_unite" binary />
+                <span>Par unité (panier)</span>
+              </label>
+            </div>
+            <p class="text-[11px] text-slate-500">
+              S'applique aux primes saisies avec ce code. Les exonérations pour frais exigent en plus la case « Frais justifiés » sur la prime.
+            </p>
           </div>
 
           <div class="flex items-center space-x-2 pt-2">

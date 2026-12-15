@@ -1621,7 +1621,17 @@ CREATE INDEX IF NOT EXISTS ix_paiements_cnps_declaration ON paiements_cotisation
 ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS sous_domaine VARCHAR(63);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_utilisateurs_sous_domaine ON utilisateurs (sous_domaine);
 
--- 21. Contrôles post-migration (à exécuter manuellement) :
+-- 21. Régime fiscal et social des primes.
+--     Réglé par rubrique dans le plan de paie ; vide = soumise en totalité.
+--     Les rubriques de référence sont complétées au démarrage de l'API.
+ALTER TABLE plan_paie ADD COLUMN IF NOT EXISTS regime_its VARCHAR(20);
+ALTER TABLE plan_paie ADD COLUMN IF NOT EXISTS regime_cnps VARCHAR(20);
+ALTER TABLE plan_paie ADD COLUMN IF NOT EXISTS franchise_cnps_heures DOUBLE PRECISION;
+ALTER TABLE plan_paie ADD COLUMN IF NOT EXISTS franchise_cnps_par_unite BOOLEAN DEFAULT FALSE;
+ALTER TABLE primes ADD COLUMN IF NOT EXISTS frais_justifies BOOLEAN DEFAULT FALSE;
+ALTER TABLE primes ADD COLUMN IF NOT EXISTS nombre DOUBLE PRECISION;
+
+-- 22. Contrôles post-migration (à exécuter manuellement) :
 --    -- Aucun compte sans mot de passe (sinon connexion impossible) :
 --    SELECT id, email, role FROM utilisateurs WHERE hashed_password IS NULL;
 --    -- La colonne et ses valeurs par défaut :

@@ -1,5 +1,5 @@
 <script setup>
-const { post } = useApi()
+const { get, post } = useApi()
 const toast = useToast()
 
 definePageMeta({
@@ -100,8 +100,19 @@ const removeHeureSup = (id) => {
   heuresSup.value = heuresSup.value.filter(h => h.id !== id)
 }
 
+// Rubriques du plan de paie : elles donnent le régime ITS et CNPS d'une prime.
+const rubriques = ref([])
+onMounted(async () => {
+  try {
+    rubriques.value = await get('/plan-paie?pays=CI&type=B') || []
+  } catch (e) {
+    console.error('Error loading plan de paie:', e)
+  }
+})
+const rubriqueDe = prime => rubriques.value.find(r => r.code === String(prime.code || '').trim().toUpperCase()) || null
+
 const addPrime = () => {
-  primes.value.push({ id: Date.now(), code: 'ANCIENNETE', libelle: 'Prime d\'ancienneté', montant: 0, mode: 'direct', base: 0, taux: 0 })
+  primes.value.push({ id: Date.now(), code: 'ANCIENNETE', libelle: 'Prime d\'ancienneté', montant: 0, mode: 'direct', base: 0, taux: 0, justifie: false, nombre: null })
 }
 const removePrime = (id) => {
   primes.value = primes.value.filter(p => p.id !== id)
@@ -142,7 +153,9 @@ const handleSimulate = async () => {
         libelle: p.libelle || 'Autre prime',
         montant: Number(p.montant) || 0,
         base: p.mode === 'calcul' ? (Number(p.base) || null) : null,
-        taux: p.mode === 'calcul' ? (Number(p.taux) || null) : null
+        taux: p.mode === 'calcul' ? (Number(p.taux) || null) : null,
+        frais_justifies: !!p.justifie,
+        nombre: Number(p.nombre) || null
       }))
     }
 
@@ -513,11 +526,14 @@ onMounted(() => {
             Aucune prime ou indemnité ce mois-ci.
           </div>
           <div v-else class="space-y-3">
+            <datalist id="rubriques-primes">
+              <option v-for="r in rubriques" :key="r.code" :value="r.code">{{ r.libelle }}</option>
+            </datalist>
             <div v-for="(p, index) in primes" :key="p.id" class="flex flex-col gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200 relative">
               <div class="grid grid-cols-3 gap-2">
                 <div>
                   <label class="text-[9px] uppercase tracking-wider font-semibold text-slate-400">Code</label>
-                  <InputText v-model="p.code" class="block w-full px-2 py-1 border border-slate-300 rounded-lg text-xs font-mono" />
+                  <InputText v-model="p.code" list="rubriques-primes" class="block w-full px-2 py-1 border border-slate-300 rounded-lg text-xs font-mono" />
                 </div>
                 <div>
                   <label class="text-[9px] uppercase tracking-wider font-semibold text-slate-400">Libellé</label>
@@ -553,6 +569,8 @@ onMounted(() => {
                 </div>
               </div>
               
+              <PrimeRegime v-model:justifie="p.justifie" v-model:nombre="p.nombre" :rubrique="rubriqueDe(p)" />
+
               <button 
                 @click="removePrime(p.id)" 
                 class="absolute top-2 right-2 p-1 text-red-500 hover:text-red-700 hover:bg-red-50"

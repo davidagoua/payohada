@@ -1,6 +1,10 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Literal, Optional
 from datetime import datetime
+
+RegimeIts = Literal["IMPOSABLE", "FORFAIT_10", "FRAIS_REELS", "TRANSPORT"]
+RegimeCnps = Literal["SOUMIS", "FRANCHISE", "FRAIS_REELS", "TRANSPORT"]
+
 
 class PlanPaieBase(BaseModel):
     type: str  # B, I, NS, C, A
@@ -12,6 +16,10 @@ class PlanPaieBase(BaseModel):
     imprimable: bool = True
     compte_debit: Optional[str] = None
     compte_credit: Optional[str] = None
+    regime_its: Optional[RegimeIts] = None
+    regime_cnps: Optional[RegimeCnps] = None
+    franchise_cnps_heures: Optional[float] = Field(default=None, ge=0)
+    franchise_cnps_par_unite: Optional[bool] = False
     pays: str = "CI"
     est_actif: bool = True
 
@@ -28,6 +36,10 @@ class PlanPaieUpdate(BaseModel):
     imprimable: Optional[bool] = None
     compte_debit: Optional[str] = None
     compte_credit: Optional[str] = None
+    regime_its: Optional[RegimeIts] = None
+    regime_cnps: Optional[RegimeCnps] = None
+    franchise_cnps_heures: Optional[float] = Field(default=None, ge=0)
+    franchise_cnps_par_unite: Optional[bool] = None
     pays: Optional[str] = None
     est_actif: Optional[bool] = None
 

@@ -349,7 +349,8 @@ def update_prime(
     require_staff(current_user)
     check_contrat_ownership(prime.contrat_id, current_user.id, db)
 
-    for field, value in prime_in.model_dump().items():
+    # Un champ absent de la requête garde sa valeur (justificatif, nombre…).
+    for field, value in prime_in.model_dump(exclude_unset=True).items():
         setattr(prime, field, value)
 
     db.commit()
@@ -559,7 +560,7 @@ def get_variables_mensuelles(
             Prime.mois == mois
         ).all()
         primes_data = [
-            {"id": p.id, "code": p.code, "montant": p.montant, "libelle": p.libelle}
+            {"id": p.id, "code": p.code, "montant": p.montant, "libelle": p.libelle, "nombre": p.nombre}
             for p in primes_list
         ]
 

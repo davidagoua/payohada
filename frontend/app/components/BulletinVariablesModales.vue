@@ -52,6 +52,8 @@ const primeMode = ref('direct')
 const primeBase = ref(0)
 const primeTaux = ref(0)
 const primeEstPersistant = ref(false)
+const primeJustifiee = ref(false)
+const primeNombre = ref(null)
 
 // Acompte state
 const acompteModalOpen = ref(false)
@@ -78,6 +80,8 @@ const fetchPlanPaie = async () => {
     console.error("Error loading plan de paie:", e)
   }
 }
+
+const primeRubrique = computed(() => primesDisponibles.value.find(p => p.code === primeCode.value) || null)
 
 watch(primeCode, (newCode) => {
   const match = primesDisponibles.value.find(p => p.code === newCode)
@@ -113,6 +117,8 @@ const openPrimeModal = (contratIds) => {
   primeBase.value = 0
   primeTaux.value = 0
   primeEstPersistant.value = false
+  primeJustifiee.value = false
+  primeNombre.value = null
   primeModalOpen.value = true
 }
 
@@ -238,7 +244,9 @@ const handleAddPrime = async () => {
     taux: primeMode.value === 'calcul' ? (Number(primeTaux.value) || null) : null,
     mois: Number(mois.value),
     annee: String(annee.value),
-    est_persistant: primeEstPersistant.value
+    est_persistant: primeEstPersistant.value,
+    frais_justifies: primeJustifiee.value,
+    nombre: Number(primeNombre.value) || null
   }
   if (await appliquerAuxCibles(id => post(`/contrats/${id}/primes`, payload))) {
     primeModalOpen.value = false
@@ -247,6 +255,8 @@ const handleAddPrime = async () => {
     primeBase.value = 0
     primeTaux.value = 0
     primeEstPersistant.value = false
+    primeJustifiee.value = false
+    primeNombre.value = null
   }
 }
 
@@ -449,6 +459,7 @@ onMounted(fetchPlanPaie)
               <InputText v-model="primeLibelle" placeholder="Ex: Prime de rendement" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm focus:ring-green-500 focus:border-green-500 bg-white" />
             </div>
           </div>
+          <PrimeRegime v-model:justifie="primeJustifiee" v-model:nombre="primeNombre" :rubrique="primeRubrique" class="col-span-2" />
           <div class="flex items-center space-x-2 pt-2">
             <Checkbox v-model="primeEstPersistant" id="prime_est_persistant" binary />
             <label for="prime_est_persistant" class="text-xs font-semibold uppercase tracking-wider text-slate-500 cursor-pointer">

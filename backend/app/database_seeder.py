@@ -31,6 +31,7 @@ CONSTANTES_REFERENCE = [
     {"code": "CMU_MONTANT_S", "description": "Montant CMU part salariale", "montant": 500.0, "unite": "FCFA", "pays": "CI"},
     {"code": "CMU_MONTANT_P", "description": "Montant CMU part patronale", "montant": 500.0, "unite": "FCFA", "pays": "CI"},
     {"code": "RICF_MONTANT", "description": "Réduction d'impôt pour charge familiale, par part", "montant": -11000.0, "unite": "FCFA", "pays": "CI"},
+    {"code": "FRAIS_EMPLOI_TAUX", "description": "Frais d'emploi justifiés exonérés d'ITS, part de la rémunération totale", "montant": 10.0, "unite": "%", "pays": "CI"},
     {"code": "TRANSPORT_EXO_ABIDJAN", "description": "Transport exonéré par mois — district d'Abidjan", "montant": 30000.0, "unite": "FCFA", "pays": "CI"},
     {"code": "TRANSPORT_EXO_BOUAKE", "description": "Transport exonéré par mois — Bouaké", "montant": 24000.0, "unite": "FCFA", "pays": "CI"},
     {"code": "TRANSPORT_EXO_AUTRES", "description": "Transport exonéré par mois — autres villes", "montant": 20000.0, "unite": "FCFA", "pays": "CI"},
@@ -61,6 +62,40 @@ PLAN_PAIE_REFERENCE = [
 ]
 
 
+def _prime(code: str, libelle: str, its: str = "IMPOSABLE", cnps: str = "SOUMIS",
+           franchise: float | None = None, par_unite: bool = False) -> dict:
+    return {
+        "code": code, "type": "B", "libelle": libelle, "mode_calcul": "Manuel",
+        "sens": "Gain", "pays": "CI", "regime_its": its, "regime_cnps": cnps,
+        "franchise_cnps_heures": franchise, "franchise_cnps_par_unite": par_unite,
+    }
+
+
+#: Primes usuelles et rubriques à régime particulier (classeur « Primes ITS
+#: CNPS CI 2026 »). Toute prime absente de cette liste est soumise en totalité.
+PRIMES_REFERENCE = [
+    _prime("PRIME_ANCIENNETE", "Prime d'ancienneté"),
+    _prime("PRIME_RENDEMENT", "Prime de rendement"),
+    _prime("PRIME_EXC", "Prime exceptionnelle"),
+    _prime("GRATIFICATION", "Gratification / 13e mois"),
+    _prime("PRIME_TRANSPORT", "Indemnité de transport exceptionnelle", "TRANSPORT", "TRANSPORT"),
+    _prime("PRIME_PANIER", "Prime de panier", cnps="FRANCHISE", franchise=3.0, par_unite=True),
+    _prime("PRIME_SALISSURE", "Prime de salissure", cnps="FRANCHISE", franchise=13.0),
+    _prime("PRIME_TENUE", "Indemnité de tenue de travail", "FORFAIT_10", "FRANCHISE", 7.0),
+    _prime("PRIME_OUTILLAGE", "Prime d'outillage", "FORFAIT_10", "FRANCHISE", 10.0),
+    _prime("REPRESENTATION", "Indemnité de représentation", "FORFAIT_10"),
+    _prime("DEPLACEMENT", "Indemnité de déplacement professionnel", "FORFAIT_10"),
+    _prime("KILOMETRAGE", "Indemnité kilométrique", "FORFAIT_10"),
+    _prime("MISSION", "Indemnité de mission (forfait)", "FORFAIT_10"),
+    _prime("TELEPHONE_PRO", "Téléphone professionnel (forfait)", "FORFAIT_10"),
+    _prime("CARBURANT_PRO", "Carburant professionnel (forfait)", "FORFAIT_10"),
+    _prime("FRAIS_REELS", "Frais professionnels remboursés au réel", "FRAIS_REELS", "FRAIS_REELS"),
+]
+
+#: Régimes complétés sur une rubrique existante qui n'en a pas encore.
+CHAMPS_REGIME = ("regime_its", "regime_cnps", "franchise_cnps_heures", "franchise_cnps_par_unite")
+
+
 #: Modes de paiement proposés au départ (mêmes valeurs que schema.sql).
 MODES_PAIEMENT_REFERENCE = [
     {"code": "VIREMENT", "libelle": "Virement bancaire", "description": "Versement sur le compte bancaire du salarié", "ordre": 1},
@@ -86,13 +121,18 @@ def seed_database(db: Session) -> bool:
             db.add(Constante(**item))
             created = True
 
-    for item in PLAN_PAIE_REFERENCE:
+    for item in PLAN_PAIE_REFERENCE + PRIMES_REFERENCE:
         existing = db.query(PlanPaie).filter(
             PlanPaie.code == item["code"],
             PlanPaie.pays == item["pays"],
         ).first()
         if not existing:
             db.add(PlanPaie(**item))
+            created = True
+        elif existing.regime_its is None and existing.regime_cnps is None and item.get("regime_its"):
+            # Rubrique antérieure aux régimes : jamais réglée, donc complétée.
+            for champ in CHAMPS_REGIME:
+                setattr(existing, champ, item[champ])
             created = True
 
     # Uniquement sur un référentiel vide : un mode supprimé par

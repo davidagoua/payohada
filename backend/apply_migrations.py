@@ -64,6 +64,12 @@ ATTENDUS_COLONNES = (
     ("soldes_tout_compte", "frais_funeraires"),
     ("soldes_tout_compte", "gratification"),
     ("soldes_tout_compte", "detail_calcul"),
+    ("plan_paie", "regime_its"),
+    ("plan_paie", "regime_cnps"),
+    ("plan_paie", "franchise_cnps_heures"),
+    ("plan_paie", "franchise_cnps_par_unite"),
+    ("primes", "frais_justifies"),
+    ("primes", "nombre"),
 )
 
 

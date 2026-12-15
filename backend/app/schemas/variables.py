@@ -72,6 +72,8 @@ class PrimeBase(BaseModel):
     base: Optional[float] = None
     taux: Optional[float] = None
     est_persistant: Optional[bool] = False
+    frais_justifies: Optional[bool] = False
+    nombre: Optional[float] = Field(default=None, ge=0)
 
 
 class PrimeCreate(PrimeBase):

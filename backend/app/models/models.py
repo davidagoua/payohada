@@ -748,6 +748,10 @@ class Prime(TimestampMixin, Base):
     base = Column(Float, nullable=True)
     taux = Column(Float, nullable=True)
     est_persistant = Column(Boolean, default=False)
+    #: Frais réellement engagés et justifiés : condition de toute exonération.
+    frais_justifies = Column(Boolean, default=False)
+    #: Nombre d'unités (paniers), pour une franchise due par unité.
+    nombre = Column(Float, nullable=True)
 
     contrat = relationship("Contrat", back_populates="primes")
 
@@ -1087,6 +1091,12 @@ class PlanPaie(Base):
     imprimable = Column(Boolean, default=True)
     compte_debit = Column(String(20), nullable=True)
     compte_credit = Column(String(20), nullable=True)
+    #: Régimes d'une prime, voir `app.services.regimes_primes`. Vide = soumise
+    #: en totalité.
+    regime_its = Column(String(20), nullable=True)
+    regime_cnps = Column(String(20), nullable=True)
+    franchise_cnps_heures = Column(Float, nullable=True)
+    franchise_cnps_par_unite = Column(Boolean, default=False)
     pays = Column(String(50), nullable=False, default="CI", index=True)
     est_actif = Column(Boolean, default=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -264,6 +264,18 @@ Même brut, marié(e) avec 2 enfants (3 parts) :
   la base de l'ITS, des taxes patronales et de la CNPS. Le transport du contrat
   et les primes dont le code contient `TRANSPORT` partagent un seul plafond.
   Constantes : `TRANSPORT_EXO_ABIDJAN`, `_BOUAKE`, `_AUTRES`.
+- Régime des primes (`app/services/regimes_primes.py`), réglé par rubrique dans
+  le plan de paie ; sans réglage, une prime est soumise en totalité :
+  - frais d'emploi (représentation, déplacement, mission, tenue, outillage…) :
+    exonérés d'ITS dans la limite commune de 10 % de la rémunération totale en
+    espèces, hors transport exonéré (art. 116-1° du CGI), et seulement si la
+    prime est cochée « frais justifiés » ;
+  - franchises CNPS en SMIG horaire (SMIG / 173,33) : panier 3 par panier,
+    salissure 13, tenue 7, outillage 10 par mois ;
+  - frais réels justifiés : hors des deux bases.
+  Les primes de panier et de salissure restent imposables à l'ITS en totalité.
+- La dotation téléphonique du contrat est soumise à l'ITS et à la CNPS. Un
+  téléphone professionnel justifié se saisit en prime `TELEPHONE_PRO`.
 - Le champ `bulletins_paie.net_imposable` porte désormais la base retenue
   (le brut imposable) ; il est libellé « Brut imposable (ITS) » dans l'IHM et
   les états.
