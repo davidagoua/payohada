@@ -257,6 +257,13 @@ Même brut, marié(e) avec 2 enfants (3 parts) :
   simulateur, afin que les deux donnent toujours le même résultat.
 - La RICF unitaire reste paramétrable par la constante `RICF_MONTANT`
   (écran Administration → Constantes).
+- Transport domicile-travail (`app/services/transport.py`) : exonéré par mois
+  jusqu'à 30 000 F dans le district d'Abidjan, 24 000 F à Bouaké et 20 000 F
+  ailleurs (arrêté n° 2020-012/MEPS/CAB du 30 janvier 2020), selon la ville de
+  l'établissement — Abidjan si elle n'est pas renseignée. L'excédent entre dans
+  la base de l'ITS, des taxes patronales et de la CNPS. Le transport du contrat
+  et les primes dont le code contient `TRANSPORT` partagent un seul plafond.
+  Constantes : `TRANSPORT_EXO_ABIDJAN`, `_BOUAKE`, `_AUTRES`.
 - Le champ `bulletins_paie.net_imposable` porte désormais la base retenue
   (le brut imposable) ; il est libellé « Brut imposable (ITS) » dans l'IHM et
   les états.

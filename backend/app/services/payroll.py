@@ -14,7 +14,9 @@ from app.services.avantages_nature import (
     ResultatAvantagesNature, calculer_avantage_vehicule, calculer_avantages_nature,
 )
 
-from typing import Optional
+from typing import Optional, Sequence
+
+from app.services.transport import Transport, evaluer_transport, libelle_transport, plafond_transport
 
 logger = logging.getLogger(__name__)
 
@@ -697,6 +699,25 @@ def _resolve_pays_code(db: Session, etab: Etablissement) -> str:
     return "CI"
 
 
+def _lecteur_constantes(db: Session, pays_code: str):
+    """Lit une constante de paie active, avec une valeur par défaut."""
+    def get_val(code: str, default: float) -> float:
+        const = db.query(Constante).filter(
+            Constante.code == code,
+            Constante.pays == pays_code,
+            Constante.est_actif == True  # noqa: E712
+        ).first()
+        return const.montant if const else default
+
+    return get_val
+
+
+def _transport_du_mois(etab: Etablissement, contrat: Contrat, primes: Sequence[Prime], constante) -> Transport:
+    adresse = getattr(etab, "adresse", None) if etab is not None else None
+    plafond = plafond_transport(adresse.ville if adresse else None, constante)
+    return evaluer_transport(contrat.indemnite_transport, primes, plafond)
+
+
 def _calculate_cnps_cotisations(
     db: Session,
     bulletin_id: int,
@@ -705,6 +726,7 @@ def _calculate_cnps_cotisations(
     salarie: Salarie,
     salaire_brut: float,
     assiette_cnps: Optional[float] = None,
+    primes: Sequence[Prime] = (),
 ) -> tuple[list[LigneBulletinPaie], float, float, float]:
     """Calcule les cotisations sociales, taxes et impôts (zone UEMOA).
 
@@ -712,6 +734,10 @@ def _calculate_cnps_cotisations(
     Depuis la réforme ITS de 2024, la base imposable est le **brut imposable** :
     la valeur retournée (et stockée sur le bulletin) est donc le brut retenu
     pour l'ITS, afin qu'elle ne puisse pas diverger de l'impôt calculé.
+
+    L'indemnité de transport sort des bases dans la limite du plafond de la
+    ville ; son excédent y entre, qu'elle soit au contrat ou saisie en prime
+    (`primes` sert à la reconnaître).
     """
     cotisations_salariales_totales = 0.0
     cotisations_patronales_totales = 0.0
@@ -719,13 +745,7 @@ def _calculate_cnps_cotisations(
     pays_code = _resolve_pays_code(db, etab)
 
     # Récupération dynamique des constantes depuis la base de données
-    def get_val(code: str, default: float) -> float:
-        const = db.query(Constante).filter(
-            Constante.code == code,
-            Constante.pays == pays_code,
-            Constante.est_actif == True
-        ).first()
-        return const.montant if const else default
+    get_val = _lecteur_constantes(db, pays_code)
 
     # Plafonds
     cnps_pf_plafond = get_val("CNPS_PF_PLAFOND", 75000.0)
@@ -761,6 +781,10 @@ def _calculate_cnps_cotisations(
     # le fisc applique un barème forfaitaire, la CNPS la valeur réelle.
     assiette_sociale = salaire_brut if assiette_cnps is None else assiette_cnps
 
+    # Transport : l'excédent du plafond entre dans les deux bases.
+    ajustement_transport = _transport_du_mois(etab, contrat, primes, get_val).ajustement_base
+    assiette_sociale = max(0.0, assiette_sociale + ajustement_transport)
+
     # 1. CNPS Retraite Salariale & Patronale (calculée en premier pour déduire du brut imposable)
     base_retraite = min(assiette_sociale, cnps_retraite_plafond) if assiette_sociale > 0 else 0.0
     montant_retraite_s = base_retraite * (cnps_retraite_taux_s / 100.0)
@@ -774,7 +798,7 @@ def _calculate_cnps_cotisations(
     # les cotisations et l'ITS se calculent donc sur le même brut.
     # Le champ `net_imposable` conserve son nom en base, mais il porte cette
     # base (le brut imposable) : c'est la valeur réellement utilisée pour l'ITS.
-    net_imposable = max(0.0, salaire_brut)
+    net_imposable = max(0.0, salaire_brut + ajustement_transport)
 
     # 2. Calcul de l'ITS (IBS puis RICF) sur le brut imposable
     its_brut, parts, ricf_applicable = calculer_its(
@@ -840,42 +864,42 @@ def _calculate_cnps_cotisations(
     cotisations_salariales_totales += cmu_salariale
 
     # 5. CN (Contribution Nationale Patronale)
-    montant_cn_p = salaire_brut * (cn_taux_p / 100.0)
+    montant_cn_p = net_imposable * (cn_taux_p / 100.0)
     cotisations_patronales_totales += montant_cn_p
     lignes_cotisations.append(
         LigneBulletinPaie(
             bulletin_id=bulletin_id,
             code="CN",
             libelle="Contribution nationale",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=cn_taux_p,
             montant_cp=round(montant_cn_p, 2)
         )
     )
 
     # 6. TA (Taxe d'Apprentissage Patronale)
-    montant_ta_p = salaire_brut * (ta_taux_p / 100.0)
+    montant_ta_p = net_imposable * (ta_taux_p / 100.0)
     cotisations_patronales_totales += montant_ta_p
     lignes_cotisations.append(
         LigneBulletinPaie(
             bulletin_id=bulletin_id,
             code="TA",
             libelle="Taxe d'apprentissage",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=ta_taux_p,
             montant_cp=round(montant_ta_p, 2)
         )
     )
 
     # 7. TFC (Taxe Formation Continue Patronale)
-    montant_tfc_p = salaire_brut * (tfc_taux_p / 100.0)
+    montant_tfc_p = net_imposable * (tfc_taux_p / 100.0)
     cotisations_patronales_totales += montant_tfc_p
     lignes_cotisations.append(
         LigneBulletinPaie(
             bulletin_id=bulletin_id,
             code="TFC",
             libelle="Taxe Formation continue",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=tfc_taux_p,
             montant_cp=round(montant_tfc_p, 2)
         )
@@ -1023,6 +1047,7 @@ def _calculate_payslip_raw(
     _, cot_salariales, _, _ = _calculate_cnps_cotisations(
         db, bulletin_id, etab, contrat, salarie, salaire_brut,
         assiette_cnps=_assiette_cnps(salaire_brut, avantages),
+        primes=primes,
     )
 
     # Calcul temporaire des lignes complémentaires
@@ -1205,6 +1230,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
     lignes_cotisations, cot_salariales, cot_patronales, net_imposable = _calculate_cnps_cotisations(
         db, bulletin.id, etab, contrat, salarie, salaire_brut,
         assiette_cnps=_assiette_cnps(salaire_brut, avantages),
+        primes=primes,
     )
 
     # 5. Calcul des lignes complémentaires (non-salary / allowances / post-tax deductions)
@@ -1215,7 +1241,9 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
             LigneBulletinPaie(
                 bulletin_id=bulletin.id,
                 code="TRANSPORT",
-                libelle="Indemnité de transport",
+                libelle=libelle_transport(_transport_du_mois(
+                    etab, contrat, primes, _lecteur_constantes(db, _resolve_pays_code(db, etab)),
+                )),
                 base_s=26.0,
                 taux_s=round(transport_montant / 26.0, 2),
                 montant_pr=round(transport_montant, 2)

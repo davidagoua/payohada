@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.models import Constante
 from app.schemas.bulletin import BulletinCumuls, BulletinCumulRow, LigneSimulationOut, SimulationInput, SimulationOut
 from app.services.payroll import calculer_its, resoudre_brut_et_sursalaire
+from app.services.transport import evaluer_transport, libelle_transport, plafond_transport
 
 
 def _simuler_noyau(
@@ -191,7 +192,11 @@ def _simuler_noyau(
     # salariale CNPS/CMU n'est plus déductible depuis la réforme de 2024),
     # barème progressif puis RICF selon la situation familiale.
     ricf_par_part = abs(get_val("RICF_MONTANT", -11000.0))
-    net_imposable = max(0.0, salaire_brut)
+    # Transport : exonéré jusqu'au plafond de la ville, excédent soumis.
+    transport = evaluer_transport(
+        sim_in.indemnite_transport, sim_in.primes, plafond_transport(sim_in.ville, get_val),
+    )
+    net_imposable = max(0.0, salaire_brut + transport.ajustement_base)
     ibs_montant, parts_its, ricf_applicable = calculer_its(
         net_imposable,
         sim_in.situation_matrimoniale,
@@ -230,7 +235,7 @@ def _simuler_noyau(
     cotisations_salariales_totales += ricf_montant
 
     # 3. CNPS Retraite
-    base_retraite = min(salaire_brut, cnps_retraite_plafond) if salaire_brut > 0 else 0.0
+    base_retraite = min(net_imposable, cnps_retraite_plafond) if net_imposable > 0 else 0.0
     montant_retraite_s = base_retraite * (cnps_retraite_taux_s / 100.0)
     montant_retraite_p = base_retraite * (cnps_retraite_taux_p / 100.0)
     cotisations_salariales_totales += montant_retraite_s
@@ -261,46 +266,46 @@ def _simuler_noyau(
     cotisations_salariales_totales += cmu_salariale
 
     # 5. CN Patronale
-    montant_cn_p = salaire_brut * (cn_taux_p / 100.0)
+    montant_cn_p = net_imposable * (cn_taux_p / 100.0)
     cotisations_patronales_totales += montant_cn_p
     lignes.append(
         LigneSimulationOut(
             code="CN",
             libelle="Contribution nationale",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=cn_taux_p,
             montant_cp=round(montant_cn_p, 2)
         )
     )
 
     # 6. TA Patronale
-    montant_ta_p = salaire_brut * (ta_taux_p / 100.0)
+    montant_ta_p = net_imposable * (ta_taux_p / 100.0)
     cotisations_patronales_totales += montant_ta_p
     lignes.append(
         LigneSimulationOut(
             code="TA",
             libelle="Taxe d'apprentissage",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=ta_taux_p,
             montant_cp=round(montant_ta_p, 2)
         )
     )
 
     # 7. TFC Patronale
-    montant_tfc_p = salaire_brut * (tfc_taux_p / 100.0)
+    montant_tfc_p = net_imposable * (tfc_taux_p / 100.0)
     cotisations_patronales_totales += montant_tfc_p
     lignes.append(
         LigneSimulationOut(
             code="TFC",
             libelle="Taxe Formation continue",
-            base_p=round(salaire_brut, 2),
+            base_p=round(net_imposable, 2),
             taux_p=tfc_taux_p,
             montant_cp=round(montant_tfc_p, 2)
         )
     )
 
     # 8. CNPS PF Patronale
-    base_pf = min(salaire_brut, cnps_pf_plafond) if salaire_brut > 0 else 0.0
+    base_pf = min(net_imposable, cnps_pf_plafond) if net_imposable > 0 else 0.0
     montant_pf_p = base_pf * (cnps_pf_taux_p / 100.0)
     cotisations_patronales_totales += montant_pf_p
     lignes.append(
@@ -314,7 +319,7 @@ def _simuler_noyau(
     )
 
     # 9. CNPS AT Patronale
-    base_at = min(salaire_brut, cnps_at_plafond) if salaire_brut > 0 else 0.0
+    base_at = min(net_imposable, cnps_at_plafond) if net_imposable > 0 else 0.0
     montant_at_p = base_at * (taux_at_patronal / 100.0)
     cotisations_patronales_totales += montant_at_p
     lignes.append(
@@ -328,7 +333,7 @@ def _simuler_noyau(
     )
 
     # 10. CNPS Maternité Patronale
-    base_mat = min(salaire_brut, cnps_maternite_plafond) if salaire_brut > 0 else 0.0
+    base_mat = min(net_imposable, cnps_maternite_plafond) if net_imposable > 0 else 0.0
     montant_mat_p = base_mat * (cnps_maternite_taux_p / 100.0)
     cotisations_patronales_totales += montant_mat_p
     lignes.append(
@@ -359,7 +364,7 @@ def _simuler_noyau(
         lignes.append(
             LigneSimulationOut(
                 code="TRANSPORT",
-                libelle="Indemnité de transport",
+                libelle=libelle_transport(transport),
                 base_s=26.0,
                 taux_s=round(transport_montant / 26.0, 2),
                 montant_pr=round(transport_montant, 2)
@@ -396,7 +401,8 @@ def _simuler_noyau(
         ibs_montant,
         ricf_montant,
         cmu_salariale,
-        montant_retraite_s
+        montant_retraite_s,
+        net_imposable
     )
 
 
@@ -424,7 +430,7 @@ def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
         base_val = 0.0
         for _ in range(50):
             mid = (low + high) / 2.0
-            _, _, _, _, net, _, _, _, _ = _simuler_noyau(sim_in, mid, db)
+            _, _, _, _, net, *_ = _simuler_noyau(sim_in, mid, db)
             # L'acompte se déduit du net négocié : il ne doit pas relever le brut.
             net += sim_in.acompte or 0.0
             if abs(net - target_net) < 0.1:
@@ -450,7 +456,7 @@ def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
         base_val = 0.0
         for _ in range(50):
             mid = (low + high) / 2.0
-            _, gross, _, _, _, _, _, _, _ = _simuler_noyau(sim_in, mid, db)
+            _, gross, *_ = _simuler_noyau(sim_in, mid, db)
             if abs(gross - target_gross) < 0.1:
                 base_val = mid
                 break
@@ -473,11 +479,9 @@ def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
         ibs_montant,
         ricf_montant,
         cmu_salariale,
-        montant_retraite_s
+        montant_retraite_s,
+        net_imposable
     ) = _simuler_noyau(sim_in, base_val, db)
-
-    # Base de l'ITS exposée au client : le brut imposable (réforme 2024).
-    net_imposable = salaire_brut
 
     # Calculer les cumuls pour la simulation
     jours_absences = sum(line.base_s for line in lignes if line.code and line.code.startswith("ABS_") and line.base_s is not None)
