@@ -1,0 +1,77 @@
+# Alertes PayOHADA (Prometheus / Alertmanager). Vérifier avec :
+#   promtool check rules observabilite/prometheus/alertes.yml
+#   promtool test rules observabilite/prometheus/alertes_test.yml
+#
+# Gravité : « critique » = le cabinet ne peut plus faire sa paie (astreinte) ;
+# « avertissement » = dégradation à traiter dans la journée.
+groups:
+  - name: payohada
+    rules:
+      - alert: PayohadaInjoignable
+        expr: up{job="payohada"} == 0
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "Instance {{ $labels.cabinet }} injoignable"
+          description: "La collecte des métriques échoue depuis 5 minutes : API arrêtée, réseau, ou clé de service changée."
+
+      - alert: PayohadaComposantIndisponible
+        expr: payohada_composant_disponible == 0
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "{{ $labels.cabinet }} : {{ $labels.composant }} indisponible"
+          description: "Le composant {{ $labels.composant }} ne répond plus depuis 5 minutes (base, moteur de paie, Redis ou stockage des fichiers)."
+
+      - alert: PayohadaErreursServeur
+        expr: |
+          sum by (cabinet) (rate(payohada_http_requetes_total{statut=~"5.."}[5m]))
+            / sum by (cabinet) (rate(payohada_http_requetes_total[5m])) > 0.05
+          and sum by (cabinet) (rate(payohada_http_requetes_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severite: critique
+        annotations:
+          resume: "{{ $labels.cabinet }} : plus de 5 % de réponses en erreur 5xx"
+          description: "Taux d'erreurs serveur : {{ $value | humanizePercentage }}. Détail des exceptions dans Bugsink (étiquette instance)."
+
+      - alert: PayohadaLenteur
+        expr: |
+          histogram_quantile(0.95, sum by (cabinet, le) (
+            rate(payohada_http_duree_secondes_bucket{route!~".*/assistant/messages|.*/internal/metriques"}[10m])
+          )) > 2
+        for: 15m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "{{ $labels.cabinet }} : 95 % des requêtes au-delà de 2 s"
+          description: "Percentile 95 : {{ $value | humanizeDuration }} (hors assistant, dont les réponses sont longues par nature)."
+
+      - alert: PayohadaFileBloquee
+        expr: payohada_taches_attente_max_secondes > 600
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "{{ $labels.cabinet }} : une tâche de fond attend depuis plus de 10 min"
+          description: "Calculs en lot, envois et PDF groupés ne sont plus traités : worker arrêté ou saturé."
+
+      - alert: PayohadaTachesEnEchec
+        expr: sum by (cabinet) (payohada_taches_echouees_1h) > 5
+        for: 5m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "{{ $labels.cabinet }} : {{ $value }} tâches en échec sur la dernière heure"
+          description: "Voir les tâches en échec et Bugsink (composant worker)."
+
+      - alert: PayohadaMoteurEnErreur
+        expr: sum by (cabinet) (rate(payohada_moteur_appels_total{resultat="erreur"}[5m])) > 0
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "{{ $labels.cabinet }} : appels au moteur de paie en échec"
+          description: "Le moteur gRPC répond en erreur ou dépasse son délai : les calculs de paie échouent (503)."

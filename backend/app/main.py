@@ -19,24 +19,13 @@ from app.routers import (
 )
 from app.initialisation import initialiser
 from app.routers import assistant, internal
+from app.observabilite import MiddlewareMetriques, initialiser_bugsink
 from app.services.audit import MiddlewareAudit
 
 logger = logging.getLogger("app")
 
-# Initialisation Sentry/Bugsink (uniquement si un DSN est configuré)
-if settings.BUGSINK_DSN:
-    import sentry_sdk
-    from sentry_sdk.integrations.fastapi import FastApiIntegration
-
-    sentry_sdk.init(
-        dsn=settings.BUGSINK_DSN,
-        integrations=[FastApiIntegration()],
-        environment=settings.BUGSINK_ENVIRONMENT,
-        # Bugsink est un collecteur d'erreurs : les transactions de performance
-        # y sont limitées (en-tête x-sentry-rate-limits) et consomment le quota
-        # au détriment des erreurs. Désactivées par défaut.
-        traces_sample_rate=settings.BUGSINK_TRACES_SAMPLE_RATE,
-    )
+# Erreurs vers Bugsink (uniquement si un DSN est configuré)
+initialiser_bugsink("api")
 
 if not settings.REDIS_URL and not settings.DEBUG:
     logger.warning(
@@ -68,6 +57,7 @@ app = FastAPI(
 # l'API à n'importe quel site.
 # Adresse du client pour le journal d'audit.
 app.add_middleware(MiddlewareAudit)
+app.add_middleware(MiddlewareMetriques)
 
 app.add_middleware(
     CORSMiddleware,

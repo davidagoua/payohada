@@ -19,6 +19,11 @@ navigateur ──► Caddy :80 ──/api/*──► API FastAPI :8000 ──gRP
 | `moteur-paie` | Calcul de paie en Go, appelé en gRPC. Ne lit ni n'écrit la base | `moteur-paie/Dockerfile` |
 | `sauvegardes` | Sauvegarde chiffrée nocturne de la base et des fichiers, exercice de restauration le dimanche ([runbook](exploitation/sauvegardes.md)) | `sauvegardes/Dockerfile` |
 
+**Supervision.** Chaque instance expose ses métriques Prometheus sur
+`/api/v1/internal/metriques` (clé de service) et remonte ses erreurs (API,
+worker, navigateur) à Bugsink, étiquetées par cabinet et par version. Tableau
+de bord, alertes et réglages : [runbook](exploitation/observabilite.md).
+
 **Services mutualisés (Console).** PostgreSQL, Redis et le stockage S3/RustFS
 n'ont pas de service dans cette pile : ils sont hébergés et gérés par la
 Console pour tous les cabinets. Chaque cabinet possède **sa propre base** dans

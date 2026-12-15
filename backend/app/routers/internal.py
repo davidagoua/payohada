@@ -21,7 +21,7 @@ import hmac
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -42,11 +42,18 @@ from app.services.espaces import generer_sous_domaine
 from app.services.permissions import TYPE_CABINET, TYPE_CABINET_ENTREPRISE, creer_societe_entreprise
 
 
-def verifier_cle_service(x_service_key: Optional[str] = Header(default=None)) -> None:
+def verifier_cle_service(
+    x_service_key: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+) -> None:
+    """Clé de service dans `X-Service-Key`, ou `Authorization: Bearer <clé>`
+    (forme native de Prometheus pour la collecte des métriques)."""
     attendue = settings.INTERNAL_SERVICE_KEY
     if not attendue:
         # Routes désactivées : ne pas révéler leur existence.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    if not x_service_key and authorization and authorization.lower().startswith("bearer "):
+        x_service_key = authorization[7:].strip()
     if not x_service_key or not hmac.compare_digest(x_service_key.encode(), attendue.encode()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Clé de service invalide.")
 
@@ -248,3 +255,12 @@ def journal(
     if avant_id is not None:
         q = q.filter(JournalAudit.id < avant_id)
     return q.order_by(JournalAudit.id.desc()).limit(limite).all()
+
+
+@router.get("/metriques")
+def metriques() -> Response:
+    """Métriques Prometheus de l'instance (format texte d'exposition)."""
+    from app.observabilite import exposition
+
+    contenu, type_ = exposition()
+    return Response(content=contenu, media_type=type_)

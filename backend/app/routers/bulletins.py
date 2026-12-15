@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 import logging
 
+from app.moteur import MoteurIndisponible
 from app.database import get_db
 from app.models.models import BulletinPaie, Contrat, Dossier, Utilisateur, Salarie, PretSalarie, Etablissement, PeriodePaie
 from app.schemas.bulletin import (
@@ -232,6 +233,8 @@ def calculate_bulletin_paie(
         bout = BulletinPaieOut.model_validate(bulletin)
         bout.cumuls = compute_bulletin_cumuls(db, bulletin)
         return bout
+    except MoteurIndisponible:
+        raise  # 503 (gestionnaire global), pas une erreur de saisie
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -467,6 +470,8 @@ def simulate_bulletin_paie(
     """Simule en mémoire un bulletin de paie pour la zone UEMOA sans persister de données."""
     try:
         return simuler_bulletin(sim_in, db)
+    except MoteurIndisponible:
+        raise  # 503 (gestionnaire global), pas une erreur de saisie
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

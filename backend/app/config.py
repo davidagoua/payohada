@@ -104,6 +104,16 @@ class Settings(BaseSettings):
     #: défaut à 0. Ne l'augmenter que face à un Sentry complet.
     BUGSINK_TRACES_SAMPLE_RATE: float = 0.0
 
+    # Observabilité
+    #: Nom de l'instance (cabinet) joint aux erreurs et aux métriques. Vide :
+    #: nom de la base de données, propre à chaque cabinet.
+    INSTANCE_NOM: str = ""
+    #: Version déployée (ex. sha git injecté par la CI) ; vide : APP_VERSION.
+    VERSION_DEPLOYEE: str = ""
+    #: Port HTTP des métriques Prometheus du worker (vide : non exposées).
+    #: L'API, elle, les sert sur /api/v1/internal/metriques.
+    METRIQUES_PORT_WORKER: Optional[int] = None
+
     # CORS : origines séparées par des virgules. En production, renseigner
     # explicitement le domaine du frontend (jamais "*" avec credentials).
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"

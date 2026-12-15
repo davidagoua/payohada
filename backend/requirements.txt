@@ -21,6 +21,7 @@ redis==7.2.2
 # Stockage des fichiers des cabinets (S3 externe, RustFS mutualisé côté Console).
 boto3==1.44.15
 sentry-sdk[fastapi]==2.65.0
+prometheus-client==0.26.0
 openpyxl==3.1.5
 xlrd==2.0.2
 # Génération des bulletins de paie en PDF. xhtml2pdf s'appuie sur reportlab

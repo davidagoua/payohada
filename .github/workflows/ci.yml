@@ -143,6 +143,20 @@ jobs:
       - name: Construction de l'image
         run: docker build -t payohada-sauvegardes:ci sauvegardes
 
+  alertes:
+    name: Règles d'alerte Prometheus
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntaxe et tests des règles (promtool)
+        run: |
+          docker run --rm -v "$PWD/observabilite/prometheus:/r" -w /r --entrypoint promtool \
+            prom/prometheus:v3.5.0 check rules alertes.yml
+          docker run --rm -v "$PWD/observabilite/prometheus:/r" -w /r --entrypoint promtool \
+            prom/prometheus:v3.5.0 test rules alertes_test.yml
+      - name: Tableau de bord Grafana (JSON valide)
+        run: python3 -m json.tool observabilite/grafana/payohada.json > /dev/null
+
   secrets:
     name: Détection de secrets
     runs-on: ubuntu-latest

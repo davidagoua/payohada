@@ -565,6 +565,9 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
     (issue,) = _enregistrer(db, mois, annee, [(contrat, resultat)])
     if isinstance(issue, Exception):
         raise issue
+    from app.observabilite import bulletins_calcules
+
+    bulletins_calcules.inc()
     return issue
 
 
@@ -618,4 +621,7 @@ def calculer_bulletins(
             ecrits = [exc]
         for (i, _, _), issue in zip(elements, ecrits):
             issues[i] = issue
+    from app.observabilite import bulletins_calcules
+
+    bulletins_calcules.inc(sum(1 for x in issues if x is not None and not isinstance(x, Exception)))
     return issues

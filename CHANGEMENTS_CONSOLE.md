@@ -318,6 +318,10 @@ sauf mention contraire.
 | `SMTP_*`, `EMAIL_FROM*` | configuration Console | non | SMTP mutualisé ; à ne pas dupliquer par cabinet sauf besoin |
 | `DEBUG` | instance | oui | `false` |
 | `MOTEUR_PAIE_PARALLELISME` | configuration | non | Éventuellement par instance |
+| `BUGSINK_DSN` | configuration Console | non | DSN commun à la flotte ; les erreurs sont étiquetées par cabinet |
+| `INSTANCE_NOM` | instance | non | Nom du cabinet dans Bugsink ; vide = nom de la base |
+| `VERSION_DEPLOYEE` | release | non | Version déployée (sha/tag), `release` des erreurs ; aussi `NUXT_PUBLIC_VERSION_DEPLOYEE` côté frontend |
+| `METRIQUES_PORT_WORKER` | configuration | non | Port interne des métriques du worker (ex. 9102), jamais publié |
 
 Variables à **ne plus injecter** dans une instance :
 
@@ -662,6 +666,7 @@ applicative.
 | Redis | `REDIS_URL` mutualisé, préfixe par cabinet | La Console fournit l'URL et éventuellement `REDIS_PREFIXE` |
 | Initialisation données | Seeds idempotents au démarrage (DML) | Compatible avec un rôle runtime DML ; pas de DDL |
 | Usage | **Livré** : `GET /api/v1/internal/usage?mois=&annee=` (utilisateurs actifs par rôle, sociétés, établissements, salariés actifs, bulletins du mois, dernière activité ; aucun nom ni montant) | Remplacer le SQL de `hostctl usage` par cet appel |
+| Supervision | **Livré** : `GET /api/v1/internal/metriques` (format Prometheus, `Authorization: Bearer <INTERNAL_SERVICE_KEY>`), tableau de bord et alertes dans `observabilite/`, erreurs Bugsink étiquetées `instance` / `composant` / `release` | Ajouter chaque cabinet comme cible Prometheus (étiquette `cabinet`) à sa création, la retirer à sa suppression ; voir `docs/exploitation/observabilite.md` |
 | Suspension | Champ `utilisateurs.cabinet_suspendu` encore présent | Ne plus l'utiliser ; la Console gère la suspension à l'entrée/aux services |
 
 **Décisions à prendre avec l'équipe applicative avant développement :**

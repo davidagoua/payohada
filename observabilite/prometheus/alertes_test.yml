@@ -1,0 +1,75 @@
+# Tests des alertes : promtool test rules observabilite/prometheus/alertes_test.yml
+rule_files:
+  - alertes.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: file bloquée, puis débloquée
+    interval: 1m
+    input_series:
+      - series: 'payohada_taches_attente_max_secondes{cabinet="alpha"}'
+        values: '0 700 760 820 880 940 1000 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PayohadaFileBloquee
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: PayohadaFileBloquee
+        exp_alerts:
+          - exp_labels: {severite: critique, cabinet: alpha}
+            exp_annotations:
+              resume: "alpha : une tâche de fond attend depuis plus de 10 min"
+              description: "Calculs en lot, envois et PDF groupés ne sont plus traités : worker arrêté ou saturé."
+      - eval_time: 8m
+        alertname: PayohadaFileBloquee
+        exp_alerts: []
+
+  - name: erreurs 5xx au-delà de 5 %
+    interval: 1m
+    input_series:
+      # 10 req/s, dont 1 en 500 (10 %).
+      - series: 'payohada_http_requetes_total{cabinet="alpha",methode="GET",route="/api/v1/bulletins",statut="200"}'
+        values: '0+540x30'
+      - series: 'payohada_http_requetes_total{cabinet="alpha",methode="GET",route="/api/v1/bulletins",statut="500"}'
+        values: '0+60x30'
+      # Cabinet sain : aucune alerte.
+      - series: 'payohada_http_requetes_total{cabinet="beta",methode="GET",route="/api/v1/bulletins",statut="200"}'
+        values: '0+600x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PayohadaErreursServeur
+        exp_alerts:
+          - exp_labels: {severite: critique, cabinet: alpha}
+            exp_annotations:
+              resume: "alpha : plus de 5 % de réponses en erreur 5xx"
+              description: "Taux d'erreurs serveur : 10%. Détail des exceptions dans Bugsink (étiquette instance)."
+
+  - name: trafic trop faible pour un taux significatif
+    interval: 1m
+    input_series:
+      # 1 requête en erreur sur 2, mais 1 requête par minute : pas d'alerte.
+      - series: 'payohada_http_requetes_total{cabinet="gamma",methode="GET",route="/x",statut="500"}'
+        values: '0+1x30'
+      - series: 'payohada_http_requetes_total{cabinet="gamma",methode="GET",route="/x",statut="200"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PayohadaErreursServeur
+        exp_alerts: []
+
+  - name: composant indisponible
+    interval: 1m
+    input_series:
+      - series: 'payohada_composant_disponible{cabinet="alpha",composant="moteur_paie"}'
+        values: '1 0 0 0 0 0 0 0'
+      - series: 'payohada_composant_disponible{cabinet="alpha",composant="base"}'
+        values: '1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PayohadaComposantIndisponible
+        exp_alerts:
+          - exp_labels: {severite: critique, cabinet: alpha, composant: moteur_paie}
+            exp_annotations:
+              resume: "alpha : moteur_paie indisponible"
+              description: "Le composant moteur_paie ne répond plus depuis 5 minutes (base, moteur de paie, Redis ou stockage des fichiers)."

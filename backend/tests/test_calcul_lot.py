@@ -74,6 +74,14 @@ class CalculLotTests(unittest.TestCase):
         self.assertIn("moteur de paie est indisponible", r.json()["erreur"])
         self.assertEqual(self.db.query(M.BulletinPaie).count(), 0)
 
+    def test_calcul_unitaire_moteur_indisponible_503(self):
+        # Ni 400 (erreur de saisie) ni bulletin écrit : 503, compté par les alertes.
+        with mock.patch.object(payroll, "appeler", side_effect=MoteurIndisponible("arrêté")):
+            r = client.post(f"{API}/bulletins/calculer", headers=auth_headers(self.t["user"]),
+                            json={"contrat_id": self.contrats[0].id, "mois": 6, "annee": 2025})
+        self.assertEqual(r.status_code, 503, r.text)
+        self.assertEqual(self.db.query(M.BulletinPaie).count(), 0)
+
     def test_selection_avec_commentaire_et_erreurs_detaillees(self):
         valide = calculate_payslip(self.db, self.contrats[1].id, 6, 2025)
         valide.statut = "valide"

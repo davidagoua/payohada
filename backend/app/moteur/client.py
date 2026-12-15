@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from typing import Any, Optional
 
 import grpc
@@ -52,6 +53,11 @@ def _obtenir_stub():
                         ("grpc.enable_retries", 1),
                         ("grpc.service_config", _SERVICE_CONFIG),
                         ("grpc.keepalive_time_ms", 30_000),
+                        # Après une panne du moteur, gRPC espace ses tentatives de
+                        # reconnexion jusqu'à 120 s : l'API répondait 503 jusqu'à
+                        # 2 min après le retour du moteur. Plafond à 5 s.
+                        ("grpc.initial_reconnect_backoff_ms", 1_000),
+                        ("grpc.max_reconnect_backoff_ms", 5_000),
                         ("grpc.max_receive_message_length", 64 * 1024 * 1024),
                         ("grpc.max_send_message_length", 64 * 1024 * 1024),
                     ],
@@ -67,15 +73,24 @@ def appeler(methode: str, requete, timeout: Optional[float] = None):
     `ValueError`, comme avec l'ancien moteur Python : les routes la traduisent
     déjà en 400. Toute autre erreur devient `MoteurIndisponible` (503).
     """
+    from app.observabilite import moteur_appels, moteur_duree
+
+    debut = time.perf_counter()
     try:
-        return getattr(_obtenir_stub(), methode)(requete, timeout=timeout or settings.MOTEUR_PAIE_TIMEOUT)
+        reponse = getattr(_obtenir_stub(), methode)(requete, timeout=timeout or settings.MOTEUR_PAIE_TIMEOUT)
     except grpc.RpcError as exc:
         code = exc.code() if hasattr(exc, "code") else None
         details = exc.details() if hasattr(exc, "details") else str(exc)
         if code == grpc.StatusCode.INVALID_ARGUMENT:
+            moteur_appels.labels(methode, "refus").inc()
             raise ValueError(details) from exc
+        moteur_appels.labels(methode, "erreur").inc()
         nom = code.name if code is not None else "INCONNU"
         raise MoteurIndisponible(f"Moteur de paie indisponible ({nom}) : {details}") from exc
+    finally:
+        moteur_duree.labels(methode).observe(time.perf_counter() - debut)
+    moteur_appels.labels(methode, "ok").inc()
+    return reponse
 
 
 def fermer() -> None:

@@ -20,6 +20,11 @@ export INITIALISATION_AU_DEMARRAGE=false
 if [ -z "${REDIS_URL:-}" ]; then
   WEB_CONCURRENCY=1
 fi
+# Métriques Prometheus agrégées entre les processus de l'API : répertoire
+# partagé, vidé à chaque démarrage (fichiers des processus précédents).
+export PROMETHEUS_MULTIPROC_DIR="${PROMETHEUS_MULTIPROC_DIR:-/tmp/metriques-api}"
+rm -rf "$PROMETHEUS_MULTIPROC_DIR" && mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
+
 echo "[payohada] Démarrage de l'API (${WEB_CONCURRENCY:-2} processus)..."
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 \
   --workers "${WEB_CONCURRENCY:-2}" --timeout-graceful-shutdown 30

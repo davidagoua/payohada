@@ -66,7 +66,9 @@ export default defineNuxtConfig({
       apiBase,
       bugsinkDsn,
       //: Étiquette d'environnement jointe aux événements d'erreur.
-      bugsinkEnvironment: process.env.NUXT_PUBLIC_BUGSINK_ENVIRONMENT || 'production'
+      bugsinkEnvironment: process.env.NUXT_PUBLIC_BUGSINK_ENVIRONMENT || 'production',
+      //: Version déployée (sha git…), jointe aux erreurs comme « release ».
+      versionDeployee: process.env.NUXT_PUBLIC_VERSION_DEPLOYEE || ''
     }
   },
 

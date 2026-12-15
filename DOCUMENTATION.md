@@ -433,8 +433,9 @@ l'interface le ramène sur son tableau de bord (`/admin`).
 ### Routes internes de la Console (`/api/v1/internal`)
 
 Appelées par la Console seule, jamais par le navigateur. Authentification par
-l'en-tête `X-Service-Key` (comparé en temps constant à `INTERNAL_SERVICE_KEY`,
-unique par cabinet) ; sans clé configurée, les routes répondent 404. Absentes
+l'en-tête `X-Service-Key`, ou `Authorization: Bearer <clé>` (forme native de
+Prometheus), comparé en temps constant à `INTERNAL_SERVICE_KEY`, unique par
+cabinet ; sans clé configurée, les routes répondent 404. Absentes
 de la documentation OpenAPI.
 
 | Méthode | Endpoint | Rôle |
@@ -442,6 +443,7 @@ de la documentation OpenAPI.
 | `POST` | `/api/v1/internal/proprietaire` | Crée le propriétaire (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `cabinet_nom`, `cabinet_telephone`, `cabinet_ville`, `type_cabinet`, `sous_domaine` facultatif). Aucun e-mail envoyé ; mot de passe à changer à la 1re connexion. **201** créé, **409** ce propriétaire existe déjà (reprise : succès), **400** adresse prise par un autre compte ou autre propriétaire déjà présent. |
 | `POST` | `/api/v1/internal/administrateurs` | Ajoute un co-administrateur (`email`, `prenom`, `nom`, `mot_de_passe_initial`, `proprietaire_email` si la base compte plusieurs cabinets). 201 / 409 (déjà administrateur de ce cabinet) / 400. |
 | `GET` | `/api/v1/internal/usage?mois=&annee=` | Compteurs agrégés pour la facturation : utilisateurs actifs (par rôle, hors `is_admin`), sociétés, établissements, salariés actifs, bulletins du mois (dont validés), dernière activité. Aucun nom ni montant. |
+| `GET` | `/api/v1/internal/metriques` | Métriques Prometheus (format texte) : requêtes HTTP par gabarit de route, moteur de paie, bulletins calculés, file des tâches, disponibilité des composants. Voir [observabilité](docs/exploitation/observabilite.md). |
 | `GET` | `/api/v1/internal/journal` | Journal d'audit, du plus récent au plus ancien ; filtres `action`, `objet_type`, `objet_id`, `dossier_id`, pagination `avant_id` + `limite` (≤ 500). |
 
 `GET /api/v1/health` est un alias de `GET /api/v1/sante` (contrôle de santé de
@@ -557,6 +559,20 @@ partagé. Chaque instance dispose de son propre secret `JWT_SECRET`.
 ---
 
 ##  Changelog
+
+### [Unreleased] — Observabilité : métriques, tableau de bord, alertes
+
+#### Added
+- **Métriques Prometheus** sur `GET /api/v1/internal/metriques` (clé de service, aussi acceptée en `Authorization: Bearer`) : requêtes et durées par gabarit de route, appels au moteur (`ok` / `refus` / `erreur`) et leur durée, bulletins calculés, état de la file des tâches, disponibilité de la base, du moteur, de Redis et du stockage. Agrégées entre les processus de l'API ; le worker publie ses compteurs sur `METRIQUES_PORT_WORKER` s'il est défini.
+- **Tableau de bord Grafana et règles d'alerte** dans `observabilite/` (alertes testées par `promtool test rules`). Runbook : [docs/exploitation/observabilite.md](docs/exploitation/observabilite.md).
+- **Bugsink** : le worker remonte désormais ses erreurs ; chaque événement porte `instance` (cabinet), `composant` (`api`, `worker`, `navigateur`) et la `release` (`VERSION_DEPLOYEE`, `NUXT_PUBLIC_VERSION_DEPLOYEE`).
+
+#### Security
+- Événements Bugsink nettoyés avant l'envoi : corps, cookies et paramètres des requêtes, en-têtes d'authentification et clés, utilisateur, variables locales ; côté navigateur, messages de console.
+
+#### Fixed
+- Moteur de paie indisponible : le calcul et la simulation d'un bulletin répondaient 400 (« erreur de calcul ») au lieu de 503.
+- Après une panne du moteur, l'API pouvait continuer à répondre 503 jusqu'à 2 minutes après son retour (attente de reconnexion gRPC) ; plafonnée à 5 s.
 
 ### [Unreleased] — Frontend : types générés, pages découpées, assistant via l'API
 

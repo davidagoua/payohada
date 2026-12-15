@@ -91,6 +91,16 @@ class Worker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
+    from app.observabilite import initialiser_bugsink
+
+    initialiser_bugsink("worker")
+    if settings.METRIQUES_PORT_WORKER:
+        from prometheus_client import start_http_server
+
+        # Compteurs du worker (calculs en lot : moteur, bulletins). L'état de
+        # la file est déjà publié par l'API.
+        start_http_server(settings.METRIQUES_PORT_WORKER)
+        logger.info("Métriques du worker sur le port %d", settings.METRIQUES_PORT_WORKER)
     worker = Worker(settings.TACHES_PARALLELISME)
 
     def arreter(signum, _frame):
