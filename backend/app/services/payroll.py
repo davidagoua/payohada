@@ -997,11 +997,15 @@ def _calculate_payslip_raw(
     heures_sup: list[HeureSupplementaire],
     primes: list[Prime],
     options: list[Option],
-    acompte: float,
     temp_salaire_value: float,
     avantage_nature: Optional[AvantageEnNature] = None,
 ) -> float:
-    """Calcul du salaire net pour une valeur brute temporaire, sans affecter le model."""
+    """Calcul du salaire net pour une valeur brute temporaire, sans affecter le model.
+
+    Les sommes récupérées sur le salarié (acomptes, prêts, autres retenues) sont
+    exclues : elles se déduisent ensuite du net négocié. Les compter ici ferait
+    monter le brut pour les compenser, aux frais de l'employeur.
+    """
     # Calcul temporaire des lignes de salaire brut
     avantages = _evaluer_avantages_nature(
         avantage_nature,
@@ -1031,8 +1035,6 @@ def _calculate_payslip_raw(
             options_deductions_net += val
         elif opt.code == "FRAIS_PROFESSIONNELS":
             options_gains_net += val
-        elif opt.code == "AUTRE_RETENUE":
-            options_deductions_net += val
 
     # Même retenue que sur le bulletin final : l'avantage, compris dans le brut,
     # est déjà fourni en nature. L'omettre ferait manquer la cible d'autant.
@@ -1041,7 +1043,6 @@ def _calculate_payslip_raw(
     net_a_payer = (
         salaire_brut
         - cot_salariales
-        - acompte
         + transport_montant
         + telephone_montant
         + options_gains_net
@@ -1148,7 +1149,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
             mid = (low + high) / 2.0
             net = _calculate_payslip_raw(
                 db, bulletin.id, contrat, etab, salarie,
-                absences, heures_sup, primes, options, acompte, mid,
+                absences, heures_sup, primes, options, mid,
                 avantage_nature=avantage_nature,
             )
             # Add conges payes to target comparison if it's there

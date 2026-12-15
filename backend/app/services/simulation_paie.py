@@ -425,6 +425,8 @@ def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
         for _ in range(50):
             mid = (low + high) / 2.0
             _, _, _, _, net, _, _, _, _ = _simuler_noyau(sim_in, mid, db)
+            # L'acompte se déduit du net négocié : il ne doit pas relever le brut.
+            net += sim_in.acompte or 0.0
             if abs(net - target_net) < 0.1:
                 base_val = mid
                 break
