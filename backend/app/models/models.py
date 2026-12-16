@@ -816,7 +816,11 @@ class BulletinPaie(TimestampMixin, Base):
     # Relations
     contrat = relationship("Contrat", back_populates="bulletins_paies")
     dossier = relationship("Dossier")
-    lignes = relationship("LigneBulletinPaie", back_populates="bulletin", cascade="all, delete-orphan")
+    #: Dans l'ordre du calcul : transport et téléphone restent au bas du bulletin.
+    lignes = relationship(
+        "LigneBulletinPaie", back_populates="bulletin",
+        cascade="all, delete-orphan", order_by="LigneBulletinPaie.id",
+    )
     variables_bulletin = relationship("VariableBulletin", back_populates="bulletin", cascade="all, delete-orphan")
     reclamations = relationship("Reclamation", back_populates="bulletin", cascade="all, delete-orphan")
 

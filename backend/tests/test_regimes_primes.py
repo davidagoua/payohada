@@ -49,10 +49,14 @@ class RegimesPrimesTests(unittest.TestCase):
     )
 
     def test_exemple_du_classeur(self):
-        """Feuille « Simulation » : base ITS 494 100 F, base CNPS 530 393,87 F."""
+        """Feuille « Simulation », hors transport : celui-ci n'entre dans aucune base.
+
+        Le classeur retient 494 100 F et 530 393,87 F parce qu'il soumet
+        l'excédent de transport (20 000 F).
+        """
         self.contrat.indemnite_transport = 50_000.0
-        self._verifier(self._bases(*self.EXEMPLE), 494_100, 530_393.87)
-        self.assertEqual(self.bulletin.net_imposable, 494_100)
+        self._verifier(self._bases(*self.EXEMPLE), 476_100, 510_393.87)
+        self.assertEqual(self.bulletin.net_imposable, 476_100)
 
     def test_exemple_du_classeur_en_simulation(self):
         simulation = simuler_bulletin(SimulationInput(
@@ -60,7 +64,7 @@ class RegimesPrimesTests(unittest.TestCase):
             primes=[{"code": c, "montant": m, **(o[0] if o else {})} for c, m, *o in self.EXEMPLE],
         ), self.db)
         bases = {l.code: l.base_s for l in simulation.lignes}
-        self._verifier((simulation.net_imposable, bases["CNPS_RETRAITE"]), 494_100, 530_393.87)
+        self._verifier((simulation.net_imposable, bases["CNPS_RETRAITE"]), 476_100, 510_393.87)
 
     def test_sans_justificatif_tout_est_impose(self):
         self._verifier(self._bases(("REPRESENTATION", 80_000)), 480_000, 480_000)
@@ -99,9 +103,15 @@ class RegimesPrimesTests(unittest.TestCase):
         self._verifier(self._bases(("FRAIS_REELS", 60_000, {"frais_justifies": True})), 400_000, 400_000)
         self._verifier(self._bases(("FRAIS_REELS", 60_000)), 460_000, 460_000)
 
-    def test_telephone_du_contrat_soumis(self):
+    def test_telephone_du_contrat_hors_des_bases(self):
         self.contrat.dotation_telephonique = 50_000.0
-        self._verifier(self._bases(), 450_000, 450_000)
+        self._verifier(self._bases(), 400_000, 400_000)
+
+    def test_rubrique_au_regime_transport_hors_du_brut(self):
+        poste = self.db.query(M.PlanPaie).filter_by(code="PRIME_EXC", pays="CI").one()
+        poste.regime_its = poste.regime_cnps = "TRANSPORT"
+        self._verifier(self._bases(("PRIME_EXC", 10_000)), 400_000, 400_000)
+        self.assertEqual(self.bulletin.salaire_brut, 400_000)
 
     def test_prime_hors_plan_de_paie_soumise(self):
         self._verifier(self._bases(("BP01", 50_000, {"frais_justifies": True})), 450_000, 450_000)

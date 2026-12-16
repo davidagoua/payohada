@@ -32,9 +32,6 @@ CONSTANTES_REFERENCE = [
     {"code": "CMU_MONTANT_P", "description": "Montant CMU part patronale", "montant": 500.0, "unite": "FCFA", "pays": "CI"},
     {"code": "RICF_MONTANT", "description": "Réduction d'impôt pour charge familiale, par part", "montant": -11000.0, "unite": "FCFA", "pays": "CI"},
     {"code": "FRAIS_EMPLOI_TAUX", "description": "Frais d'emploi justifiés exonérés d'ITS, part de la rémunération totale", "montant": 10.0, "unite": "%", "pays": "CI"},
-    {"code": "TRANSPORT_EXO_ABIDJAN", "description": "Transport exonéré par mois — district d'Abidjan", "montant": 30000.0, "unite": "FCFA", "pays": "CI"},
-    {"code": "TRANSPORT_EXO_BOUAKE", "description": "Transport exonéré par mois — Bouaké", "montant": 24000.0, "unite": "FCFA", "pays": "CI"},
-    {"code": "TRANSPORT_EXO_AUTRES", "description": "Transport exonéré par mois — autres villes", "montant": 20000.0, "unite": "FCFA", "pays": "CI"},
 ]
 
 PLAN_PAIE_REFERENCE = [

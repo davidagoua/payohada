@@ -18,9 +18,9 @@ from typing import Optional, Sequence
 
 from app.services.conges import est_conge_remunere
 from app.services.regimes_primes import (
-    SMIG_MENSUEL, TAUX_FORFAIT, TRANSPORT, evaluer_bases, regimes_des_primes,
+    SMIG_MENSUEL, TAUX_FORFAIT, codes_transport, evaluer_bases, regimes_des_primes,
 )
-from app.services.transport import Transport, evaluer_transport, libelle_transport, plafond_transport
+from app.services.transport import JOURS_OUVRABLES_MOIS, jours_travailles, lignes_transport, separer_transport
 
 logger = logging.getLogger(__name__)
 
@@ -716,13 +716,6 @@ def _lecteur_constantes(db: Session, pays_code: str):
     return get_val
 
 
-def _transport_du_mois(etab: Etablissement, contrat: Contrat, primes: Sequence[Prime], constante, regimes) -> Transport:
-    adresse = getattr(etab, "adresse", None) if etab is not None else None
-    plafond = plafond_transport(adresse.ville if adresse else None, constante)
-    codes = {code for code, regime in regimes.items() if regime.its == TRANSPORT}
-    return evaluer_transport(contrat.indemnite_transport, primes, plafond, codes)
-
-
 def _avantages_dans_le_brut(avantages: Optional[ResultatAvantagesNature], options: Sequence[Option]) -> float:
     """Avantages en nature compris dans le brut, hors rémunération en espèces."""
     saisis = sum(o.valeur_numerique or 0.0 for o in options if o.code.startswith("AVANTAGE_"))
@@ -747,9 +740,9 @@ def _calculate_cnps_cotisations(
     la valeur retournée (et stockée sur le bulletin) est donc le brut retenu
     pour l'ITS, afin qu'elle ne puisse pas diverger de l'impôt calculé.
 
-    Le transport, la dotation téléphonique et les primes à régime particulier
-    (`primes`) font diverger les deux bases du brut : voir `evaluer_bases`.
-    `avantages_en_nature` est leur part dans le brut.
+    Les primes à régime particulier (`primes`) font diverger les deux bases du
+    brut : voir `evaluer_bases`. Le transport et la dotation téléphonique
+    n'entrent dans aucune. `avantages_en_nature` est compris dans le brut.
     """
     cotisations_salariales_totales = 0.0
     cotisations_patronales_totales = 0.0
@@ -797,8 +790,6 @@ def _calculate_cnps_cotisations(
     ajustement = evaluer_bases(
         brut=salaire_brut,
         avantages_en_nature=avantages_en_nature,
-        transport=_transport_du_mois(etab, contrat, primes, get_val, regimes),
-        telephone=contrat.dotation_telephonique or 0.0,
         primes=primes,
         regimes=regimes,
         taux_forfait=get_val(*TAUX_FORFAIT),
@@ -1046,6 +1037,7 @@ def _calculate_payslip_raw(
     options: list[Option],
     temp_salaire_value: float,
     avantage_nature: Optional[AvantageEnNature] = None,
+    transport_montant: float = 0.0,
 ) -> float:
     """Calcul du salaire net pour une valeur brute temporaire, sans affecter le model.
 
@@ -1073,7 +1065,6 @@ def _calculate_payslip_raw(
     )
 
     # Calcul temporaire des lignes complémentaires
-    transport_montant = contrat.indemnite_transport or 0.0
     telephone_montant = contrat.dotation_telephonique or 0.0
 
     options_gains_net = 0.0
@@ -1152,6 +1143,19 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
      avantage_nature) = _get_payroll_inputs(db, contrat_id, mois, annee)
 
     primes, acomptes_variables = _separer_acomptes(primes)
+    regimes = regimes_des_primes(db, primes, _resolve_pays_code(db, etab))
+    primes, primes_transport = separer_transport(primes, codes_transport(regimes))
+    transport = lignes_transport(
+        contrat.indemnite_transport, primes_transport,
+        jours_travailles(absences, annee, mois, _daily_hours(contrat)),
+    )
+    transport_montant = sum(ligne.montant for ligne in transport)
+    # Un net négocié vaut pour un mois complet : le salaire ne doit pas monter
+    # pour compenser le transport des jours non travaillés.
+    transport_mois_complet = sum(ligne.montant for ligne in lignes_transport(
+        contrat.indemnite_transport, primes_transport, JOURS_OUVRABLES_MOIS,
+    ))
+    telephone_montant = contrat.dotation_telephonique or 0.0
 
     # Les acomptes validés et ceux des variables du mois s'ajoutent à l'avance
     # éventuellement saisie à la main. Relus à chaque calcul, ils ne sont pas
@@ -1234,6 +1238,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
                 db, bulletin.id, contrat, etab, salarie,
                 absences, heures_sup, primes, options, mid,
                 avantage_nature=avantage_nature,
+                transport_montant=transport_mois_complet,
             )
             # Add conges payes to target comparison if it's there
             if stc_gross_conges > 0:
@@ -1281,34 +1286,6 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
 
     # 5. Calcul des lignes complémentaires (non-salary / allowances / post-tax deductions)
     lignes_sup = []
-    pays_code = _resolve_pays_code(db, etab)
-    transport_montant = contrat.indemnite_transport or 0.0
-    if transport_montant > 0:
-        lignes_sup.append(
-            LigneBulletinPaie(
-                bulletin_id=bulletin.id,
-                code="TRANSPORT",
-                libelle=libelle_transport(_transport_du_mois(
-                    etab, contrat, primes, _lecteur_constantes(db, pays_code),
-                    regimes_des_primes(db, primes, pays_code),
-                )),
-                base_s=26.0,
-                taux_s=round(transport_montant / 26.0, 2),
-                montant_pr=round(transport_montant, 2)
-            )
-        )
-        
-    telephone_montant = contrat.dotation_telephonique or 0.0
-    if telephone_montant > 0:
-        lignes_sup.append(
-            LigneBulletinPaie(
-                bulletin_id=bulletin.id,
-                code="TELEPHONE",
-                libelle="Dotation téléphonique",
-                montant_pr=round(telephone_montant, 2)
-            )
-        )
-        
     if acompte > 0:
         lignes_sup.append(
             LigneBulletinPaie(
@@ -1399,6 +1376,28 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
 
     # 5.6 Ajouter les indemnités de rupture exonérées du STC
     lignes_sup.extend(stc_lines_to_add)
+
+    # 5.7 Transport et téléphone : hors bases, tout au bas du bulletin.
+    for ligne in transport:
+        lignes_sup.append(
+            LigneBulletinPaie(
+                bulletin_id=bulletin.id,
+                code=ligne.code,
+                libelle=ligne.libelle,
+                base_s=ligne.jours,
+                taux_s=ligne.taux,
+                montant_pr=ligne.montant,
+            )
+        )
+    if telephone_montant > 0:
+        lignes_sup.append(
+            LigneBulletinPaie(
+                bulletin_id=bulletin.id,
+                code="TELEPHONE",
+                libelle="Dotation téléphonique",
+                montant_pr=round(telephone_montant, 2)
+            )
+        )
 
     # 6. Calcul du net à payer
     # `net_imposable` provient du calcul des cotisations : c'est exactement la

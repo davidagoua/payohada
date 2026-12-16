@@ -257,25 +257,25 @@ Même brut, marié(e) avec 2 enfants (3 parts) :
   simulateur, afin que les deux donnent toujours le même résultat.
 - La RICF unitaire reste paramétrable par la constante `RICF_MONTANT`
   (écran Administration → Constantes).
-- Transport domicile-travail (`app/services/transport.py`) : exonéré par mois
-  jusqu'à 30 000 F dans le district d'Abidjan, 24 000 F à Bouaké et 20 000 F
-  ailleurs (arrêté n° 2020-012/MEPS/CAB du 30 janvier 2020), selon la ville de
-  l'établissement — Abidjan si elle n'est pas renseignée. L'excédent entre dans
-  la base de l'ITS, des taxes patronales et de la CNPS. Le transport du contrat
-  et les primes dont le code contient `TRANSPORT` partagent un seul plafond.
-  Constantes : `TRANSPORT_EXO_ABIDJAN`, `_BOUAKE`, `_AUTRES`.
+- Indemnité de transport (`app/services/transport.py`) et dotation téléphonique
+  du contrat : hors du brut et de toutes les bases (ITS, taxes patronales,
+  CNPS), sans plafond, et affichées tout au bas du bulletin. Choix du projet :
+  l'arrêté n° 2020-012/MEPS/CAB du 30 janvier 2020 n'exonère le transport que
+  jusqu'à 30 000 F (Abidjan), 24 000 F (Bouaké) ou 20 000 F (ailleurs).
+  Le montant du contrat vaut pour 26 jours ouvrables et se verse au prorata des
+  jours travaillés : 26 moins les absences et congés du mois, hors dimanches.
+  Une prime dont le code contient `TRANSPORT` est versée telle que saisie, sur
+  sa propre ligne (`TRANSPORT_PRIME`).
 - Régime des primes (`app/services/regimes_primes.py`), réglé par rubrique dans
   le plan de paie ; sans réglage, une prime est soumise en totalité :
   - frais d'emploi (représentation, déplacement, mission, tenue, outillage…) :
     exonérés d'ITS dans la limite commune de 10 % de la rémunération totale en
-    espèces, hors transport exonéré (art. 116-1° du CGI), et seulement si la
+    espèces, hors transport et téléphone (art. 116-1° du CGI), et seulement si la
     prime est cochée « frais justifiés » ;
   - franchises CNPS en SMIG horaire (SMIG / 173,33) : panier 3 par panier,
     salissure 13, tenue 7, outillage 10 par mois ;
   - frais réels justifiés : hors des deux bases.
   Les primes de panier et de salissure restent imposables à l'ITS en totalité.
-- La dotation téléphonique du contrat est soumise à l'ITS et à la CNPS. Un
-  téléphone professionnel justifié se saisit en prime `TELEPHONE_PRO`.
 - Le champ `bulletins_paie.net_imposable` porte désormais la base retenue
   (le brut imposable) ; il est libellé « Brut imposable (ITS) » dans l'IHM et
   les états.
