@@ -6,9 +6,9 @@ from app.schemas.bulletin import BulletinCumuls, BulletinCumulRow, LigneSimulati
 from app.services.conges import est_conge_remunere
 from app.services.payroll import calculer_its, resoudre_brut_et_sursalaire
 from app.services.regimes_primes import (
-    SMIG_MENSUEL, TAUX_FORFAIT, TRANSPORT, evaluer_bases, regimes_des_primes,
+    SMIG_MENSUEL, TAUX_FORFAIT, codes_transport, evaluer_bases, regimes_des_primes,
 )
-from app.services.transport import evaluer_transport, libelle_transport, plafond_transport
+from app.services.transport import LIBELLE_TRANSPORT, separer_transport
 
 
 def _simuler_noyau(
@@ -144,8 +144,12 @@ def _simuler_noyau(
         )
 
     # 5. Primes
+    regimes = regimes_des_primes(db, sim_in.primes, "CI")
+    primes, transport_montant = separer_transport(
+        sim_in.indemnite_transport, sim_in.primes, codes_transport(regimes),
+    )
     montant_primes = 0.0
-    for prime in sim_in.primes:
+    for prime in primes:
         montant_primes += prime.montant
         has_base_rate = prime.base is not None and prime.taux is not None
         lignes.append(
@@ -196,18 +200,11 @@ def _simuler_noyau(
     # salariale CNPS/CMU n'est plus déductible depuis la réforme de 2024),
     # barème progressif puis RICF selon la situation familiale.
     ricf_par_part = abs(get_val("RICF_MONTANT", -11000.0))
-    # Mêmes règles que le bulletin pour le transport, le téléphone et les primes.
-    regimes = regimes_des_primes(db, sim_in.primes, pays_code)
-    transport = evaluer_transport(
-        sim_in.indemnite_transport, sim_in.primes, plafond_transport(sim_in.ville, get_val),
-        {code for code, regime in regimes.items() if regime.its == TRANSPORT},
-    )
+    # Mêmes règles que le bulletin ; transport et téléphone hors bases.
     ajustement = evaluer_bases(
         brut=salaire_brut,
         avantages_en_nature=0.0,
-        transport=transport,
-        telephone=sim_in.dotation_telephonique or 0.0,
-        primes=sim_in.primes,
+        primes=primes,
         regimes=regimes,
         taux_forfait=get_val(*TAUX_FORFAIT),
         smig_mensuel=get_val(*SMIG_MENSUEL),
@@ -376,28 +373,6 @@ def _simuler_noyau(
     cotisations_patronales_totales += cmu_patronale
 
     # Allowances / Deductions
-    transport_montant = sim_in.indemnite_transport or 0.0
-    if transport_montant > 0:
-        lignes.append(
-            LigneSimulationOut(
-                code="TRANSPORT",
-                libelle=libelle_transport(transport),
-                base_s=26.0,
-                taux_s=round(transport_montant / 26.0, 2),
-                montant_pr=round(transport_montant, 2)
-            )
-        )
-        
-    telephone_montant = sim_in.dotation_telephonique or 0.0
-    if telephone_montant > 0:
-        lignes.append(
-            LigneSimulationOut(
-                code="TELEPHONE",
-                libelle="Dotation téléphonique",
-                montant_pr=round(telephone_montant, 2)
-            )
-        )
-        
     acompte = sim_in.acompte or 0.0
     if acompte > 0:
         lignes.append(
@@ -405,6 +380,28 @@ def _simuler_noyau(
                 code="ACOMPTE",
                 libelle="Retenues divers services ex : acomptes",
                 montant_cs=round(acompte, 2)
+            )
+        )
+
+    # Hors bases : tout au bas, comme sur le bulletin.
+    if transport_montant > 0:
+        lignes.append(
+            LigneSimulationOut(
+                code="TRANSPORT",
+                libelle=LIBELLE_TRANSPORT,
+                base_s=26.0,
+                taux_s=round(transport_montant / 26.0, 2),
+                montant_pr=round(transport_montant, 2)
+            )
+        )
+
+    telephone_montant = sim_in.dotation_telephonique or 0.0
+    if telephone_montant > 0:
+        lignes.append(
+            LigneSimulationOut(
+                code="TELEPHONE",
+                libelle="Dotation téléphonique",
+                montant_pr=round(telephone_montant, 2)
             )
         )
 

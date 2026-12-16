@@ -221,9 +221,8 @@ def calculer_declaration(db: Session, etablissement: Etablissement, annee: int, 
             date_depart=_depart_dans_le_mois(contrat.depart_salarie, debut, fin),
             type_salarie=type_salarie,
             duree_travaillee=_duree_travaillee(type_salarie, contrat, bulletin),
-            # L'excédent de transport et le téléphone sont soumis sans figurer
-            # dans le brut : le brut déclaré ne doit pas être inférieur à la
-            # base cotisée.
+            # Un avantage en nature cotisé à sa valeur réelle peut dépasser le
+            # brut : le brut déclaré ne doit pas être inférieur à la base.
             salaire_brut=round(max(
                 float(bulletin.salaire_brut or 0.0),
                 float(bulletin.net_imposable or 0.0),

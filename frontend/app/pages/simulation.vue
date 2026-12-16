@@ -21,8 +21,6 @@ const expatrie = ref(false)
 const situationMatrimoniale = ref('Célibataire')
 const enfantsCharge = ref(0)
 const indemniteTransport = ref(0)
-// Fixe le plafond d'exonération du transport.
-const villeTravail = ref('Abidjan')
 const dotationTelephonique = ref(0)
 const acompte = ref(0)
 
@@ -136,7 +134,6 @@ const handleSimulate = async () => {
       situation_matrimoniale: situationMatrimoniale.value,
       enfants_charge: Number(enfantsCharge.value) || 0,
       indemnite_transport: Number(indemniteTransport.value) || 0,
-      ville: villeTravail.value,
       dotation_telephonique: Number(dotationTelephonique.value) || 0,
       acompte: Number(acompte.value) || 0,
       absences: absences.value.map(a => ({
@@ -375,24 +372,6 @@ onMounted(() => {
                 Utilisés pour la réduction d'impôt (RICF), plafonnée à 5 parts.
               </p>
             </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Lieu de travail</label>
-            <Select
-              v-model="villeTravail"
-              class="mt-1 block w-full text-sm"
-              :options="[
-                { label: `District d'Abidjan`, value: 'Abidjan' },
-                { label: `Bouaké`, value: 'Bouaké' },
-                { label: `Autre ville`, value: 'Autre' }
-              ]"
-              option-label="label"
-              option-value="value"
-            />
-            <p class="mt-1 text-[10px] text-slate-400">
-              Fixe la part du transport exonérée ; le reste est imposable.
-            </p>
           </div>
 
           <div class="grid grid-cols-2 gap-4">

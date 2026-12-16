@@ -265,8 +265,6 @@ class SimulationInput(BaseModel):
     sursalaire: Optional[float] = 0.0
     expatrie: Optional[bool] = False
     indemnite_transport: Optional[float] = 0.0
-    #: Ville de travail : fixe le plafond d'exonération du transport (vide = Abidjan).
-    ville: Optional[str] = None
     dotation_telephonique: Optional[float] = 0.0
     acompte: Optional[float] = 0.0
     absences: List[SimulationAbsenceInput] = []

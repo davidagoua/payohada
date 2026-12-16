@@ -9,7 +9,7 @@ exceptions sont réglées par rubrique dans le plan de paie :
 * **franchises CNPS** — panier, salissure, tenue, outillage : seule la part
   au-dessus de n fois le SMIG horaire est cotisée ;
 * **frais réels** — remboursements sur pièces, hors des deux bases ;
-* **transport** — voir `app.services.transport`.
+* **transport** — hors du brut et des bases, voir `app.services.transport`.
 """
 from typing import Iterable, Mapping, NamedTuple, Optional
 
@@ -17,7 +17,6 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.models import PlanPaie
-from app.services.transport import Transport
 
 ITS_IMPOSABLE = "IMPOSABLE"
 ITS_FORFAIT = "FORFAIT_10"
@@ -76,12 +75,15 @@ def regimes_des_primes(db: Session, primes: Iterable, pays: str = "CI") -> dict[
     }
 
 
+def codes_transport(regimes: Mapping[str, RegimePrime]) -> set[str]:
+    """Rubriques que le plan de paie classe en transport."""
+    return {code for code, regime in regimes.items() if regime.its == TRANSPORT}
+
+
 def evaluer_bases(
     *,
     brut: float,
     avantages_en_nature: float,
-    transport: Transport,
-    telephone: float,
     primes: Iterable,
     regimes: Mapping[str, RegimePrime],
     taux_forfait: float,
@@ -89,9 +91,8 @@ def evaluer_bases(
 ) -> AjustementBases:
     """Écart entre le brut du bulletin et les bases de l'ITS et de la CNPS.
 
-    `brut` comprend les primes et les avantages en nature, mais pas le
-    transport ni la dotation téléphonique du contrat. Cette dotation est
-    soumise en totalité : un forfait professionnel justifié se saisit en prime.
+    `brut` comprend les primes et les avantages en nature, mais ni le transport
+    ni la dotation téléphonique, qui restent hors de toutes les bases.
     """
     forfaits = frais_reels_its = frais_reels_cnps = 0.0
     # Franchise mensuelle : une seule par rubrique, même saisie en plusieurs fois.
@@ -124,13 +125,12 @@ def evaluer_bases(
         unites = nombre if regime.par_unite else 1.0
         franchises += min(montant, regime.franchise_heures * smig_horaire * unites)
 
-    commun = transport.ajustement_base + telephone
-    # Rémunération totale en espèces, hors transport exonéré et remboursements.
-    remuneration = max(0.0, brut - avantages_en_nature + commun - frais_reels_its)
+    # Rémunération totale en espèces, hors transport, téléphone et remboursements.
+    remuneration = max(0.0, brut - avantages_en_nature - frais_reels_its)
     forfait_exonere = min(forfaits, remuneration * taux_forfait / 100.0)
 
     return AjustementBases(
-        its=commun - forfait_exonere - frais_reels_its,
-        cnps=commun - franchises - frais_reels_cnps,
+        its=-forfait_exonere - frais_reels_its,
+        cnps=-franchises - frais_reels_cnps,
         forfait_exonere=forfait_exonere,
     )
