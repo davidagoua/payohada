@@ -8,7 +8,7 @@ from app.services.payroll import calculer_its, resoudre_brut_et_sursalaire
 from app.services.regimes_primes import (
     SMIG_MENSUEL, TAUX_FORFAIT, codes_transport, evaluer_bases, regimes_des_primes,
 )
-from app.services.transport import LIBELLE_TRANSPORT, separer_transport
+from app.services.transport import JOURS_OUVRABLES_MOIS, lignes_transport, separer_transport
 
 
 def _simuler_noyau(
@@ -145,9 +145,16 @@ def _simuler_noyau(
 
     # 5. Primes
     regimes = regimes_des_primes(db, sim_in.primes, "CI")
-    primes, transport_montant = separer_transport(
-        sim_in.indemnite_transport, sim_in.primes, codes_transport(regimes),
+    primes, primes_transport = separer_transport(sim_in.primes, codes_transport(regimes))
+    # Absences sans dates en simulation : les jours saisis sont retirés tels quels.
+    jours_absents = sum(
+        a.nbr_jours if a.nbr_jours > 0 else max(0.0, a.nbr_heures) / 8.0 for a in sim_in.absences
     )
+    transport = lignes_transport(
+        sim_in.indemnite_transport, primes_transport,
+        round(max(0.0, JOURS_OUVRABLES_MOIS - jours_absents), 2),
+    )
+    transport_montant = sum(ligne.montant for ligne in transport)
     montant_primes = 0.0
     for prime in primes:
         montant_primes += prime.montant
@@ -384,14 +391,14 @@ def _simuler_noyau(
         )
 
     # Hors bases : tout au bas, comme sur le bulletin.
-    if transport_montant > 0:
+    for ligne in transport:
         lignes.append(
             LigneSimulationOut(
-                code="TRANSPORT",
-                libelle=LIBELLE_TRANSPORT,
-                base_s=26.0,
-                taux_s=round(transport_montant / 26.0, 2),
-                montant_pr=round(transport_montant, 2)
+                code=ligne.code,
+                libelle=ligne.libelle,
+                base_s=ligne.jours,
+                taux_s=ligne.taux,
+                montant_pr=ligne.montant,
             )
         )
 

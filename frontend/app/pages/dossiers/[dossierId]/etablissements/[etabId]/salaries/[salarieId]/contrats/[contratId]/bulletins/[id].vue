@@ -588,7 +588,7 @@ const grossLines = computed(() => {
   return bulletin.value.lignes.filter(l => {
     const c = l.code.toUpperCase()
     const isCotis = cotisCodes.includes(c)
-    const isNet = ['TRANSPORT', 'TELEPHONE', 'ACOMPTE', 'FRAIS_PROFESSIONNELS', 'AUTRE_RETENUE'].includes(c) || c.startsWith('RET_')
+    const isNet = ['TRANSPORT', 'TRANSPORT_PRIME', 'TELEPHONE', 'ACOMPTE', 'FRAIS_PROFESSIONNELS', 'AUTRE_RETENUE'].includes(c) || c.startsWith('RET_')
     return !isCotis && !isNet
   })
 })
@@ -605,7 +605,7 @@ const netLines = computed(() => {
   if (!bulletin.value || !bulletin.value.lignes) return []
   return bulletin.value.lignes.filter(l => {
     const c = l.code.toUpperCase()
-    return ['TRANSPORT', 'TELEPHONE', 'ACOMPTE', 'FRAIS_PROFESSIONNELS', 'AUTRE_RETENUE'].includes(c) || c.startsWith('RET_')
+    return ['TRANSPORT', 'TRANSPORT_PRIME', 'TELEPHONE', 'ACOMPTE', 'FRAIS_PROFESSIONNELS', 'AUTRE_RETENUE'].includes(c) || c.startsWith('RET_')
   })
 })
 
@@ -1024,9 +1024,9 @@ onMounted(() => {
             <tr v-for="line in netLines" :key="line.code" class="hover:bg-slate-50/50 transition-colors">
               <td class="px-4 py-2 text-left font-sans font-medium text-slate-900 border-r border-slate-100">{{ line.libelle }}</td>
               <!-- Emp Base -->
-              <td class="px-2 py-2 text-right border-r border-slate-100 text-slate-500">{{ line.base_s || '-' }}</td>
+              <td class="px-2 py-2 text-right border-r border-slate-100 text-slate-500">{{ line.code === 'TRANSPORT' ? `${line.base_s} j` : line.base_s || '-' }}</td>
               <!-- Emp Taux -->
-              <td class="px-2 py-2 text-right border-r border-slate-100 text-slate-400">-</td>
+              <td class="px-2 py-2 text-right border-r border-slate-100 text-slate-400">{{ line.code === 'TRANSPORT' ? formatXOF(line.taux_s) : '-' }}</td>
               <!-- Emp Deduct -->
               <td class="px-2 py-2 text-right border-r border-slate-100 font-bold text-slate-900" :class="{ 'text-red-650': line.montant_cs > 0 }">
                 {{ line.montant_cs > 0 ? formatXOF(line.montant_cs) : '-' }}

@@ -20,7 +20,7 @@ from app.services.conges import est_conge_remunere
 from app.services.regimes_primes import (
     SMIG_MENSUEL, TAUX_FORFAIT, codes_transport, evaluer_bases, regimes_des_primes,
 )
-from app.services.transport import LIBELLE_TRANSPORT, separer_transport
+from app.services.transport import JOURS_OUVRABLES_MOIS, jours_travailles, lignes_transport, separer_transport
 
 logger = logging.getLogger(__name__)
 
@@ -1144,9 +1144,17 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
 
     primes, acomptes_variables = _separer_acomptes(primes)
     regimes = regimes_des_primes(db, primes, _resolve_pays_code(db, etab))
-    primes, transport_montant = separer_transport(
-        contrat.indemnite_transport, primes, codes_transport(regimes),
+    primes, primes_transport = separer_transport(primes, codes_transport(regimes))
+    transport = lignes_transport(
+        contrat.indemnite_transport, primes_transport,
+        jours_travailles(absences, annee, mois, _daily_hours(contrat)),
     )
+    transport_montant = sum(ligne.montant for ligne in transport)
+    # Un net négocié vaut pour un mois complet : le salaire ne doit pas monter
+    # pour compenser le transport des jours non travaillés.
+    transport_mois_complet = sum(ligne.montant for ligne in lignes_transport(
+        contrat.indemnite_transport, primes_transport, JOURS_OUVRABLES_MOIS,
+    ))
     telephone_montant = contrat.dotation_telephonique or 0.0
 
     # Les acomptes validés et ceux des variables du mois s'ajoutent à l'avance
@@ -1230,7 +1238,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
                 db, bulletin.id, contrat, etab, salarie,
                 absences, heures_sup, primes, options, mid,
                 avantage_nature=avantage_nature,
-                transport_montant=transport_montant,
+                transport_montant=transport_mois_complet,
             )
             # Add conges payes to target comparison if it's there
             if stc_gross_conges > 0:
@@ -1370,15 +1378,15 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
     lignes_sup.extend(stc_lines_to_add)
 
     # 5.7 Transport et téléphone : hors bases, tout au bas du bulletin.
-    if transport_montant > 0:
+    for ligne in transport:
         lignes_sup.append(
             LigneBulletinPaie(
                 bulletin_id=bulletin.id,
-                code="TRANSPORT",
-                libelle=LIBELLE_TRANSPORT,
-                base_s=26.0,
-                taux_s=round(transport_montant / 26.0, 2),
-                montant_pr=round(transport_montant, 2)
+                code=ligne.code,
+                libelle=ligne.libelle,
+                base_s=ligne.jours,
+                taux_s=ligne.taux,
+                montant_pr=ligne.montant,
             )
         )
     if telephone_montant > 0:

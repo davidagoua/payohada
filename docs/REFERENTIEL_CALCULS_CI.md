@@ -261,8 +261,11 @@ Même brut, marié(e) avec 2 enfants (3 parts) :
   du contrat : hors du brut et de toutes les bases (ITS, taxes patronales,
   CNPS), sans plafond, et affichées tout au bas du bulletin. Choix du projet :
   l'arrêté n° 2020-012/MEPS/CAB du 30 janvier 2020 n'exonère le transport que
-  jusqu'à 30 000 F (Abidjan), 24 000 F (Bouaké) ou 20 000 F (ailleurs). Les
-  primes dont le code contient `TRANSPORT` s'ajoutent au transport du contrat.
+  jusqu'à 30 000 F (Abidjan), 24 000 F (Bouaké) ou 20 000 F (ailleurs).
+  Le montant du contrat vaut pour 26 jours ouvrables et se verse au prorata des
+  jours travaillés : 26 moins les absences et congés du mois, hors dimanches.
+  Une prime dont le code contient `TRANSPORT` est versée telle que saisie, sur
+  sa propre ligne (`TRANSPORT_PRIME`).
 - Régime des primes (`app/services/regimes_primes.py`), réglé par rubrique dans
   le plan de paie ; sans réglage, une prime est soumise en totalité :
   - frais d'emploi (représentation, déplacement, mission, tenue, outillage…) :
