@@ -69,7 +69,8 @@ class BulletinPaieCreate(BaseModel):
     mois: int
     annee: int
     commentaire: Optional[str] = None
-    acompte: Optional[float] = 0.0
+    #: Acompte saisi à la main. Absent : celui du bulletin existant est gardé ; 0 l'efface.
+    acompte: Optional[float] = None
 
 
 class BulletinCumulRow(BaseModel):
@@ -88,6 +89,13 @@ class BulletinCumulRow(BaseModel):
     conges_pris: Optional[float] = 0.0
     conges_solde: Optional[float] = 0.0
 
+class BulletinCongesAnnee(BaseModel):
+    """Congés d'une période : report des années passées ou année en cours."""
+    libelle: str
+    droits: float
+    pris: float
+    solde: float
+
 class BulletinCumuls(BaseModel):
     mensuel: BulletinCumulRow
     annuel: BulletinCumulRow
@@ -97,6 +105,8 @@ class BulletinCumuls(BaseModel):
     mois_anciennete: Optional[int] = None
     debut_anciennete: Optional[str] = None
     periode_avant_contrat: bool = False
+    #: Report de l'année passée (s'il existe), puis année en cours.
+    conges_par_annee: List[BulletinCongesAnnee] = []
 
 class BulletinPaieOut(BulletinPaieBase):
     id: int
@@ -106,6 +116,9 @@ class BulletinPaieOut(BulletinPaieBase):
     updated_at: datetime
     lignes: List[LigneBulletinPaieOut] = []
     variables_bulletin: List[VariableBulletinOut] = []
+    #: Acompte saisi à la main, à renvoyer tel quel pour un recalcul. La ligne
+    #: ACOMPTE, elle, comprend aussi les demandes d'acompte validées.
+    acompte_saisi: float = 0.0
     cumuls: Optional[BulletinCumuls] = None
     #: « Payé le » : jour de virement du dossier appliqué au mois du bulletin.
     date_versement: Optional[date] = None
@@ -238,6 +251,8 @@ class SimulationPrimeInput(BaseModel):
     montant: float
     base: Optional[float] = None
     taux: Optional[float] = None
+    frais_justifies: bool = False
+    nombre: Optional[float] = None
 
 class SimulationInput(BaseModel):
     salaire_mensuel: Optional[float] = 0.0

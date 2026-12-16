@@ -72,6 +72,8 @@ class PrimeBase(BaseModel):
     base: Optional[float] = None
     taux: Optional[float] = None
     est_persistant: Optional[bool] = False
+    frais_justifies: Optional[bool] = False
+    nombre: Optional[float] = Field(default=None, ge=0)
 
 
 class PrimeCreate(PrimeBase):
@@ -129,6 +131,15 @@ class VariableRepriseDossierBase(BaseModel):
 
 class VariableRepriseDossierCreate(VariableRepriseDossierBase):
     pass
+
+
+class RepriseConges(BaseModel):
+    """Congés repris d'un autre logiciel. Un champ vide n'est pas repris."""
+    annee: int = Field(..., ge=2000, le=2100)
+    #: Jours restants au 31 décembre de l'année précédente, négatif si anticipés.
+    solde: Optional[float] = Field(default=None, ge=-366, le=1000)
+    #: Jours pris dans l'année avant l'arrivée dans PayOHADA.
+    pris: Optional[float] = Field(default=None, ge=0, le=366)
 
 
 class VariableRepriseDossierOut(VariableRepriseDossierBase):

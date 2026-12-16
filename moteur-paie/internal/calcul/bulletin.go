@@ -182,7 +182,7 @@ func assietteCnps(brut float64, av *pb.ResultatAvantagesNature) *float64 {
 //  Salaire brut
 // ─────────────────────────────────────────────
 
-func calculerBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, override *float64, av *pb.ResultatAvantagesNature) ([]*pb.Ligne, float64) {
+func calculerBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, primes []*pb.Prime, override *float64, av *pb.ResultatAvantagesNature) ([]*pb.Ligne, float64) {
 	c := r.GetContrat()
 	unite := c.GetUniteTemps()
 	if unite == "" {
@@ -256,7 +256,7 @@ func calculerBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, o
 		deduction := float64(quantite * taux)
 		periode := periodeAbsence(a)
 
-		if strings.Contains(strings.ToUpper(a.GetCode()), "CONGE") {
+		if estCongeRemunere(a.GetCode()) {
 			libelle := "Heures congés pris " + periode
 			if unite == "Jours" {
 				libelle = "Jours congés pris " + periode
@@ -284,7 +284,7 @@ func calculerBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, o
 		lignes = append(lignes, l)
 	}
 
-	for _, p := range r.GetPrimes() {
+	for _, p := range primes {
 		lignes = append(lignes, lignePrime(p, p.GetCode()))
 	}
 
@@ -340,7 +340,10 @@ func lignePrime(p *pb.Prime, code string) *pb.Ligne {
 //  Cotisations et ITS
 // ─────────────────────────────────────────────
 
-func calculerCotisations(r *pb.CalculerBulletinRequest, brut float64, assiette *float64) ([]*pb.Ligne, float64, float64, float64) {
+// calculerCotisations renvoie les lignes, les totaux salarial et patronal, et la
+// base de l'ITS. Les primes à régime particulier font diverger les bases du
+// brut (voir ajusterBases) ; les taxes patronales suivent la base de l'ITS.
+func calculerCotisations(r *pb.CalculerBulletinRequest, brut float64, av *pb.ResultatAvantagesNature, primes []*pb.Prime) ([]*pb.Ligne, float64, float64, float64) {
 	k := constantes(r.GetConstantes())
 	cs, cp := 0.0, 0.0
 
@@ -367,10 +370,12 @@ func calculerCotisations(r *pb.CalculerBulletinRequest, brut float64, assiette *
 	taTauxP := k.val("TA_TAUX_P", 0.4)
 	tfcTauxP := k.val("TFC_TAUX_P", 0.6)
 
+	ajustIts, ajustCnps := ajusterBases(brut, avantagesDansLeBrut(av, r.GetOptions()), primes, k)
 	assietteSociale := brut
-	if assiette != nil {
+	if assiette := assietteCnps(brut, av); assiette != nil {
 		assietteSociale = *assiette
 	}
+	assietteSociale = math.Max(0, assietteSociale+ajustCnps)
 	plafonne := func(plafond float64) float64 {
 		if assietteSociale > 0 {
 			return math.Min(assietteSociale, plafond)
@@ -385,7 +390,7 @@ func calculerCotisations(r *pb.CalculerBulletinRequest, brut float64, assiette *
 	cp += retP
 
 	// Réforme 2024 : l'ITS est assis sur le brut imposable.
-	netImposable := math.Max(0, brut)
+	netImposable := math.Max(0, brut+ajustIts)
 	ibs, parts, ricf := CalculerIts(netImposable, sal.GetSituationMatrimoniale(), int(sal.GetEnfantsCharge()), ricfParPart)
 
 	var lignes []*pb.Ligne
@@ -415,10 +420,10 @@ func calculerCotisations(r *pb.CalculerBulletinRequest, brut float64, assiette *
 		{"TA", "Taxe d'apprentissage", taTauxP},
 		{"TFC", "Taxe Formation continue", tfcTauxP},
 	} {
-		m := float64(brut * (t.taux / 100.0))
+		m := float64(netImposable * (t.taux / 100.0))
 		cp += m
 		l := nouvelleLigne(t.code, t.libelle)
-		l.BaseP, l.TauxP, l.MontantCp = ptr(Arrondi2(brut)), ptr(t.taux), ptr(Arrondi2(m))
+		l.BaseP, l.TauxP, l.MontantCp = ptr(Arrondi2(netImposable)), ptr(t.taux), ptr(Arrondi2(m))
 		lignes = append(lignes, l)
 	}
 
@@ -486,13 +491,16 @@ func ventilerOptions(options []*pb.OptionPaie) optionsNet {
 // négocié. Les compter ferait monter le brut pour les compenser, aux frais de
 // l'employeur. Les avantages en nature, eux, sont retirés comme sur le
 // bulletin final : compris dans le brut, ils sont déjà fournis en nature.
-func netPourBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, montant float64) float64 {
+//
+// `transport` est celui d'un mois complet : le salaire ne doit pas monter pour
+// compenser le transport des jours non travaillés.
+func netPourBrut(r *pb.CalculerBulletinRequest, absences []*pb.AbsenceSaisie, primes []*pb.Prime, transport, montant float64) float64 {
 	c := r.GetContrat()
 	av := evaluerAvantagesNature(r.AvantagesNature, c.GetSalaireMensuel())
-	_, brut := calculerBrut(r, absences, &montant, av)
-	_, cs, _, _ := calculerCotisations(r, brut, assietteCnps(brut, av))
+	_, brut := calculerBrut(r, absences, primes, &montant, av)
+	_, cs, _, _ := calculerCotisations(r, brut, av, primes)
 	opt := ventilerOptions(r.GetOptions())
-	return brut - cs + c.GetIndemniteTransport() + c.GetDotationTelephonique() + opt.gains - opt.retenues - av.GetAvantageImposable()
+	return brut - cs + transport + c.GetDotationTelephonique() + opt.gains - opt.retenues - av.GetAvantageImposable()
 }
 
 // CalculerBulletin produit les lignes et totaux d'un bulletin mensuel.
@@ -505,7 +513,15 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 	}
 	c := r.GetContrat()
 	absences := fusionnerAbsences(r)
-	acompte := Arrondi2(r.GetAcompteSaisi() + r.GetAcomptesValides())
+	// Les acomptes validés et ceux des variables du mois s'ajoutent à la part
+	// saisie à la main.
+	primes, acomptesVariables := separerAcomptes(r.GetPrimes())
+	primes, primesTransport := separerTransport(primes)
+	acompte := Arrondi2(r.GetAcompteSaisi() + acomptesVariables + r.GetAcomptesValides())
+	jours := joursTravailles(absences, int(r.GetAnnee()), int(r.GetMois()), heuresParJour(c))
+	lignesTransp, transport := lignesTransport(c.GetIndemniteTransport(), primesTransport, jours)
+	_, transportMoisComplet := lignesTransport(c.GetIndemniteTransport(), primesTransport, joursOuvrablesMois)
+	telephone := c.GetDotationTelephonique()
 
 	// Solde de tout compte du mois de sortie.
 	var stcCongesBrut, stcGainsNet float64
@@ -550,7 +566,7 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 		trouve := false
 		for range 50 {
 			milieu := (bas + haut) / 2.0
-			net := netPourBrut(r, absences, milieu)
+			net := netPourBrut(r, absences, primes, transportMoisComplet, milieu)
 			if stcCongesBrut > 0 {
 				net += float64(stcCongesBrut * 0.8) // part nette approximative de l'ICP
 			}
@@ -570,7 +586,7 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 	}
 
 	av := evaluerAvantagesNature(r.AvantagesNature, c.GetSalaireMensuel())
-	lignesBrut, brut := calculerBrut(r, absences, override, av)
+	lignesBrut, brut := calculerBrut(r, absences, primes, override, av)
 
 	if stcCongesBrut > 0 {
 		l := nouvelleLigne("INDEMNITE_CONGES_PAYES", "Indemnité compensatrice de congés payés")
@@ -579,21 +595,9 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 		brut += stcCongesBrut
 	}
 
-	lignesCot, cs, cp, netImposable := calculerCotisations(r, brut, assietteCnps(brut, av))
+	lignesCot, cs, cp, netImposable := calculerCotisations(r, brut, av, primes)
 
 	var sup []*pb.Ligne
-	transport := c.GetIndemniteTransport()
-	if transport > 0 {
-		l := nouvelleLigne("TRANSPORT", "Indemnité de transport")
-		l.BaseS, l.TauxS, l.MontantPr = ptr(26.0), ptr(Arrondi2(transport/26.0)), ptr(Arrondi2(transport))
-		sup = append(sup, l)
-	}
-	telephone := c.GetDotationTelephonique()
-	if telephone > 0 {
-		l := nouvelleLigne("TELEPHONE", "Dotation téléphonique")
-		l.MontantPr = ptr(Arrondi2(telephone))
-		sup = append(sup, l)
-	}
 	if acompte > 0 {
 		l := nouvelleLigne("ACOMPTE", "Retenues divers services ex : acomptes")
 		l.MontantCs = ptr(Arrondi2(acompte))
@@ -656,6 +660,14 @@ func CalculerBulletin(r *pb.CalculerBulletinRequest) (*pb.CalculerBulletinRespon
 		sup = append(sup, l)
 	}
 	sup = append(sup, lignesStc...)
+
+	// Transport et téléphone : hors bases, tout au bas du bulletin.
+	sup = append(sup, lignesTransp...)
+	if telephone > 0 {
+		l := nouvelleLigne("TELEPHONE", "Dotation téléphonique")
+		l.MontantPr = ptr(Arrondi2(telephone))
+		sup = append(sup, l)
+	}
 
 	net := brut - cs - acompte - prets + transport + telephone + optGains - optRetenues + stcGainsNet - avImposables
 

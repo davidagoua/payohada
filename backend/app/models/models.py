@@ -8,7 +8,7 @@ from sqlalchemy import (
     ForeignKey, Text, Enum, UniqueConstraint, Index, Numeric,
     Date, Table, LargeBinary, JSON
 )
-from sqlalchemy.orm import deferred, relationship
+from sqlalchemy.orm import deferred, object_session, relationship
 from sqlalchemy.sql import func
 
 #: Montants en FCFA : décimal exact au centime en base (plus d'erreurs
@@ -753,6 +753,10 @@ class Prime(TimestampMixin, Base):
     base = Column(Montant, nullable=True)
     taux = Column(Float, nullable=True)
     est_persistant = Column(Boolean, default=False)
+    #: Frais réellement engagés et justifiés : condition de toute exonération.
+    frais_justifies = Column(Boolean, default=False)
+    #: Nombre d'unités (paniers), pour une franchise due par unité.
+    nombre = Column(Float, nullable=True)
 
     contrat = relationship("Contrat", back_populates="primes")
 
@@ -817,7 +821,11 @@ class BulletinPaie(TimestampMixin, Base):
     # Relations
     contrat = relationship("Contrat", back_populates="bulletins_paies")
     dossier = relationship("Dossier")
-    lignes = relationship("LigneBulletinPaie", back_populates="bulletin", cascade="all, delete-orphan")
+    #: Dans l'ordre du calcul : transport et téléphone restent au bas du bulletin.
+    lignes = relationship(
+        "LigneBulletinPaie", back_populates="bulletin",
+        cascade="all, delete-orphan", order_by="LigneBulletinPaie.id",
+    )
     variables_bulletin = relationship("VariableBulletin", back_populates="bulletin", cascade="all, delete-orphan")
     reclamations = relationship("Reclamation", back_populates="bulletin", cascade="all, delete-orphan")
 
@@ -834,6 +842,30 @@ class BulletinPaie(TimestampMixin, Base):
             return None
         dernier = calendar.monthrange(int(self.annee), int(self.mois))[1]
         return date(int(self.annee), int(self.mois), min(int(jour), dernier))
+
+    @property
+    def acompte_saisi(self) -> float:
+        """Part de l'acompte saisie à la main, hors demandes validées.
+
+        C'est elle qu'un recalcul doit reprendre : la ligne ACOMPTE comprend
+        déjà les demandes validées, que le moteur ajoute à chaque calcul.
+        """
+        for variable in self.variables_bulletin:
+            if variable.code == "ACOMPTE_SAISI":
+                return variable.valeur or 0.0
+
+        # Bulletin calculé avant que cette part soit mémorisée.
+        retenu = sum(l.montant_cs or 0.0 for l in self.lignes if l.code == "ACOMPTE")
+        session = object_session(self)
+        if not retenu or session is None:
+            return retenu
+        valides = session.query(func.coalesce(func.sum(DemandeAcompte.montant), 0.0)).filter(
+            DemandeAcompte.salarie_id == self.contrat.salarie_id,
+            DemandeAcompte.mois == self.mois,
+            DemandeAcompte.annee == str(self.annee),
+            DemandeAcompte.statut == "validee",
+        ).scalar()
+        return round(max(0.0, retenu - float(valides or 0.0)), 2)
 
     __table_args__ = (
         UniqueConstraint("contrat_id", "mois", "annee", name="uq_bulletin_contrat_periode"),
@@ -1068,6 +1100,12 @@ class PlanPaie(Base):
     imprimable = Column(Boolean, default=True)
     compte_debit = Column(String(20), nullable=True)
     compte_credit = Column(String(20), nullable=True)
+    #: Régimes d'une prime, voir `app.services.regimes_primes`. Vide = soumise
+    #: en totalité.
+    regime_its = Column(String(20), nullable=True)
+    regime_cnps = Column(String(20), nullable=True)
+    franchise_cnps_heures = Column(Float, nullable=True)
+    franchise_cnps_par_unite = Column(Boolean, default=False)
     pays = Column(String(50), nullable=False, default="CI", index=True)
     est_actif = Column(Boolean, default=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

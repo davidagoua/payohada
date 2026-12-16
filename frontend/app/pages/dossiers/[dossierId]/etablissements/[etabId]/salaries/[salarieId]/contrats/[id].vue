@@ -88,7 +88,8 @@ const bulletins = ref([])
 const showModal = ref(false)
 const calcMois = ref(new Date().getMonth() + 1)
 const calcAnnee = ref(new Date().getFullYear())
-const calcAcompte = ref(0.0)
+// Vide : l'acompte déjà saisi sur le bulletin est conservé.
+const calcAcompte = ref(null)
 const calcCommentaire = ref('')
 const calcLoading = ref(false)
 
@@ -185,7 +186,7 @@ const handleCalculateBulletin = async () => {
       contrat_id: Number(contratId),
       mois: Number(calcMois.value),
       annee: Number(calcAnnee.value),
-      acompte: Number(calcAcompte.value) || 0.0,
+      acompte: calcAcompte.value === '' ? null : calcAcompte.value,
       commentaire: calcCommentaire.value || null
     }
     const res = await post('/bulletins/calculer', payload)
@@ -196,7 +197,7 @@ const handleCalculateBulletin = async () => {
         color: 'success'
       })
       showModal.value = false
-      calcAcompte.value = 0.0
+      calcAcompte.value = null
       calcCommentaire.value = ''
       await fetchContratDetails()
     }
@@ -465,6 +466,7 @@ onMounted(() => {
                     fieldErrors.indemnite_transport ? 'border-red-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-red-50/30' : 'border-slate-300'
                   ]"
                 />
+                <p class="mt-1 text-xs text-slate-500">Montant pour un mois complet (26 jours), versé selon les jours travaillés.</p>
                 <p v-if="fieldErrors.indemnite_transport" class="mt-1 text-xs text-red-650 font-medium">{{ fieldErrors.indemnite_transport }}</p>
               </div>
               <div>
@@ -478,6 +480,7 @@ onMounted(() => {
                     fieldErrors.dotation_telephonique ? 'border-red-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-red-50/30' : 'border-slate-300'
                   ]"
                 />
+                <p class="mt-1 text-xs text-slate-500">Hors base imposable : s'ajoute au net, au bas du bulletin.</p>
                 <p v-if="fieldErrors.dotation_telephonique" class="mt-1 text-xs text-red-650 font-medium">{{ fieldErrors.dotation_telephonique }}</p>
               </div>
             </div>
@@ -604,6 +607,8 @@ onMounted(() => {
           </div>
         </div>
 
+        <ContratRepriseConges :contrat-id="contratId" />
+
         <!-- Départ Salarié & Solde Tout Compte -->
         <ContratDepart
           :contrat="contrat"
@@ -650,6 +655,7 @@ onMounted(() => {
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500">Acompte à déduire (FCFA)</label>
             <InputText v-model.number="calcAcompte" type="number" step="0.01" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono" />
+            <p class="text-[10px] text-slate-500 mt-1">Laissez vide pour garder l'acompte déjà saisi ; 0 l'efface. Les demandes d'acompte validées s'ajoutent automatiquement.</p>
           </div>
 
           <div>

@@ -1028,6 +1028,35 @@
         "title": "Body_upload_document_api_v1_salaries__salarie_id__upload_document_post",
         "type": "object"
       },
+      "BulletinCongesAnnee": {
+        "description": "Congés d'une période : report des années passées ou année en cours.",
+        "properties": {
+          "droits": {
+            "title": "Droits",
+            "type": "number"
+          },
+          "libelle": {
+            "title": "Libelle",
+            "type": "string"
+          },
+          "pris": {
+            "title": "Pris",
+            "type": "number"
+          },
+          "solde": {
+            "title": "Solde",
+            "type": "number"
+          }
+        },
+        "required": [
+          "libelle",
+          "droits",
+          "pris",
+          "solde"
+        ],
+        "title": "BulletinCongesAnnee",
+        "type": "object"
+      },
       "BulletinCumulRow": {
         "properties": {
           "brut_cnps": {
@@ -1207,6 +1236,14 @@
           "annuel": {
             "$ref": "#/components/schemas/BulletinCumulRow"
           },
+          "conges_par_annee": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BulletinCongesAnnee"
+            },
+            "title": "Conges Par Annee",
+            "type": "array"
+          },
           "debut_anciennete": {
             "anyOf": [
               {
@@ -1256,7 +1293,6 @@
                 "type": "null"
               }
             ],
-            "default": 0.0,
             "title": "Acompte"
           },
           "annee": {
@@ -1293,6 +1329,11 @@
       },
       "BulletinPaieOut": {
         "properties": {
+          "acompte_saisi": {
+            "default": 0.0,
+            "title": "Acompte Saisi",
+            "type": "number"
+          },
           "annee": {
             "title": "Annee",
             "type": "integer"
@@ -10574,6 +10615,30 @@
             "title": "Est Actif",
             "type": "boolean"
           },
+          "franchise_cnps_heures": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Franchise Cnps Heures"
+          },
+          "franchise_cnps_par_unite": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Franchise Cnps Par Unite"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -10601,6 +10666,40 @@
             "default": "CI",
             "title": "Pays",
             "type": "string"
+          },
+          "regime_cnps": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SOUMIS",
+                  "FRANCHISE",
+                  "FRAIS_REELS",
+                  "TRANSPORT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime Cnps"
+          },
+          "regime_its": {
+            "anyOf": [
+              {
+                "enum": [
+                  "IMPOSABLE",
+                  "FORFAIT_10",
+                  "FRAIS_REELS",
+                  "TRANSPORT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime Its"
           },
           "sens": {
             "default": "Gain",
@@ -10853,6 +10952,18 @@
             "default": false,
             "title": "Est Persistant"
           },
+          "frais_justifies": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Frais Justifies"
+          },
           "libelle": {
             "anyOf": [
               {
@@ -10874,6 +10985,18 @@
             "minimum": 0.0,
             "title": "Montant",
             "type": "number"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
           },
           "taux": {
             "anyOf": [
@@ -10942,6 +11065,18 @@
             "default": false,
             "title": "Est Persistant"
           },
+          "frais_justifies": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Frais Justifies"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -10967,6 +11102,18 @@
             "minimum": 0.0,
             "title": "Montant",
             "type": "number"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
           },
           "taux": {
             "anyOf": [
@@ -11189,6 +11336,48 @@
           "new_password"
         ],
         "title": "ReinitialisationMotDePasseRequest",
+        "type": "object"
+      },
+      "RepriseConges": {
+        "description": "Congés repris d'un autre logiciel. Un champ vide n'est pas repris.",
+        "properties": {
+          "annee": {
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Annee",
+            "type": "integer"
+          },
+          "pris": {
+            "anyOf": [
+              {
+                "maximum": 366.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pris"
+          },
+          "solde": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": -366.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solde"
+          }
+        },
+        "required": [
+          "annee"
+        ],
+        "title": "RepriseConges",
         "type": "object"
       },
       "ResultatEditionOut": {
@@ -13356,6 +13545,11 @@
             "title": "Code",
             "type": "string"
           },
+          "frais_justifies": {
+            "default": false,
+            "title": "Frais Justifies",
+            "type": "boolean"
+          },
           "libelle": {
             "anyOf": [
               {
@@ -13370,6 +13564,17 @@
           "montant": {
             "title": "Montant",
             "type": "number"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
           },
           "taux": {
             "anyOf": [
@@ -17937,6 +18142,126 @@
           }
         ],
         "summary": "Create Prime",
+        "tags": [
+          "Variables de Paie"
+        ]
+      }
+    },
+    "/api/v1/contrats/{contrat_id}/reprise-conges": {
+      "get": {
+        "description": "Congés repris de l'ancien logiciel, pour l'année de reprise la plus récente.",
+        "operationId": "get_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contrat_id",
+            "required": true,
+            "schema": {
+              "title": "Contrat Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RepriseConges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Reprise Conges Api V1 Contrats  Contrat Id  Reprise Conges Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Reprise Conges",
+        "tags": [
+          "Variables de Paie"
+        ]
+      },
+      "put": {
+        "description": "Remplace la reprise des congés ; deux champs vides la suppriment.",
+        "operationId": "put_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contrat_id",
+            "required": true,
+            "schema": {
+              "title": "Contrat Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepriseConges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RepriseConges"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Put Reprise Conges Api V1 Contrats  Contrat Id  Reprise Conges Put"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Reprise Conges",
         "tags": [
           "Variables de Paie"
         ]

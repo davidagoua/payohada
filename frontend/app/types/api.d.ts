@@ -1026,6 +1026,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contrats/{contrat_id}/reprise-conges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Reprise Conges
+         * @description Congés repris de l'ancien logiciel, pour l'année de reprise la plus récente.
+         */
+        get: operations["get_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_get"];
+        /**
+         * Put Reprise Conges
+         * @description Remplace la reprise des congés ; deux champs vides la suppriment.
+         */
+        put: operations["put_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/contrats/{contrat_id}/reprises": {
         parameters: {
             query?: never;
@@ -3448,6 +3472,20 @@ export interface components {
             /** File */
             file: string;
         };
+        /**
+         * BulletinCongesAnnee
+         * @description Congés d'une période : report des années passées ou année en cours.
+         */
+        BulletinCongesAnnee: {
+            /** Droits */
+            droits: number;
+            /** Libelle */
+            libelle: string;
+            /** Pris */
+            pris: number;
+            /** Solde */
+            solde: number;
+        };
         /** BulletinCumulRow */
         BulletinCumulRow: {
             /**
@@ -3524,6 +3562,11 @@ export interface components {
         /** BulletinCumuls */
         BulletinCumuls: {
             annuel: components["schemas"]["BulletinCumulRow"];
+            /**
+             * Conges Par Annee
+             * @default []
+             */
+            conges_par_annee: components["schemas"]["BulletinCongesAnnee"][];
             /** Debut Anciennete */
             debut_anciennete?: string | null;
             mensuel: components["schemas"]["BulletinCumulRow"];
@@ -3537,11 +3580,8 @@ export interface components {
         };
         /** BulletinPaieCreate */
         BulletinPaieCreate: {
-            /**
-             * Acompte
-             * @default 0
-             */
-            acompte: number | null;
+            /** Acompte */
+            acompte?: number | null;
             /** Annee */
             annee: number;
             /** Commentaire */
@@ -3553,6 +3593,11 @@ export interface components {
         };
         /** BulletinPaieOut */
         BulletinPaieOut: {
+            /**
+             * Acompte Saisi
+             * @default 0
+             */
+            acompte_saisi: number;
             /** Annee */
             annee: number;
             /** Commentaire */
@@ -6570,6 +6615,13 @@ export interface components {
              * @default true
              */
             est_actif: boolean;
+            /** Franchise Cnps Heures */
+            franchise_cnps_heures?: number | null;
+            /**
+             * Franchise Cnps Par Unite
+             * @default false
+             */
+            franchise_cnps_par_unite: boolean | null;
             /** Id */
             id: number;
             /**
@@ -6594,6 +6646,10 @@ export interface components {
              * @default CI
              */
             pays: string;
+            /** Regime Cnps */
+            regime_cnps?: ("SOUMIS" | "FRANCHISE" | "FRAIS_REELS" | "TRANSPORT") | null;
+            /** Regime Its */
+            regime_its?: ("IMPOSABLE" | "FORFAIT_10" | "FRAIS_REELS" | "TRANSPORT") | null;
             /**
              * Sens
              * @default Gain
@@ -6685,12 +6741,19 @@ export interface components {
              * @default false
              */
             est_persistant: boolean | null;
+            /**
+             * Frais Justifies
+             * @default false
+             */
+            frais_justifies: boolean | null;
             /** Libelle */
             libelle?: string | null;
             /** Mois */
             mois: number;
             /** Montant */
             montant: number;
+            /** Nombre */
+            nombre?: number | null;
             /** Taux */
             taux?: number | null;
         };
@@ -6714,6 +6777,11 @@ export interface components {
              * @default false
              */
             est_persistant: boolean | null;
+            /**
+             * Frais Justifies
+             * @default false
+             */
+            frais_justifies: boolean | null;
             /** Id */
             id: number;
             /** Libelle */
@@ -6722,6 +6790,8 @@ export interface components {
             mois: number;
             /** Montant */
             montant: number;
+            /** Nombre */
+            nombre?: number | null;
             /** Taux */
             taux?: number | null;
             /**
@@ -6798,6 +6868,18 @@ export interface components {
             new_password: string;
             /** Token */
             token: string;
+        };
+        /**
+         * RepriseConges
+         * @description Congés repris d'un autre logiciel. Un champ vide n'est pas repris.
+         */
+        RepriseConges: {
+            /** Annee */
+            annee: number;
+            /** Pris */
+            pris?: number | null;
+            /** Solde */
+            solde?: number | null;
         };
         /**
          * ResultatEditionOut
@@ -7515,10 +7597,17 @@ export interface components {
             base?: number | null;
             /** Code */
             code: string;
+            /**
+             * Frais Justifies
+             * @default false
+             */
+            frais_justifies: boolean;
             /** Libelle */
             libelle?: string | null;
             /** Montant */
             montant: number;
+            /** Nombre */
+            nombre?: number | null;
             /** Taux */
             taux?: number | null;
         };
@@ -9983,6 +10072,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrimeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contrat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepriseConges"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_reprise_conges_api_v1_contrats__contrat_id__reprise_conges_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contrat_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepriseConges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepriseConges"] | null;
                 };
             };
             /** @description Validation Error */

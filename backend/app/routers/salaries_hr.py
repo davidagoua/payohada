@@ -405,8 +405,6 @@ def auto_recalculate_payslips(db: Session, salarie_id: int, start_date: date, en
         else:
             current = date(current.year, current.month + 1, 1)
             
-    from app.models.models import LigneBulletinPaie
-
     demandes = []
     for c_id in contract_ids:
         for m, y in months:
@@ -416,12 +414,8 @@ def auto_recalculate_payslips(db: Session, salarie_id: int, start_date: date, en
                 BulletinPaie.annee == y
             ).first()
             if bulletin and bulletin.statut != "valide":
-                # Préserver l'acompte
-                acompte_line = db.query(LigneBulletinPaie).filter(
-                    LigneBulletinPaie.bulletin_id == bulletin.id,
-                    LigneBulletinPaie.code == "ACOMPTE"
-                ).first()
-                demandes.append((c_id, m, y, acompte_line.montant_cs if acompte_line else 0.0))
+                # `None` : l'acompte saisi à la main est gardé.
+                demandes.append((c_id, m, y, None))
     if not demandes:
         return
     try:

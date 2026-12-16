@@ -389,6 +389,16 @@ class BulletinSaariPdfTests(unittest.TestCase):
         self.assertIn("CUMULS", texte)
         self.assertIn("Le salarié", texte)
 
+    def test_taux_inferieurs_a_un_pour_cent(self):
+        """Régression : 0,4 % s'affichait « 40 % » (TA, TFC, maternité)."""
+        from app.services.bulletin_saari import _taux
+
+        attendus = {"TA": "0,4 %", "TFC": "0,6 %", "CNPS_MATERNITE": "0,75 %",
+                    "CN": "1,5 %", "CNPS_RETRAITE": "7,7 %"}
+        bulletin = calculate_payslip(self.db, self.contrat.id, 6, 2025)
+        affiches = {l.code: _taux(l.taux_p) for l in bulletin.lignes if l.code in attendus}
+        self.assertEqual(affiches, attendus)
+
     def test_le_bulletin_affiche_le_cumul_des_conges(self):
         """Régression : le bulletin affichait 2,5 j figés au lieu du cumul.
 

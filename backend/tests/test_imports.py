@@ -351,6 +351,24 @@ class ImportDonneesTests(unittest.TestCase):
         self.assertEqual(reprises["CUMUL_RICF"].valeur, 12000)
         self.assertEqual(reprises["CUMUL_IBS"].valeur, 450000)
 
+    def test_import_des_soldes_de_conges(self):
+        mat = self.t["salarie"].matricule
+        analyse = self._analyser("cumuls_salaries", fichier_xlsx(
+            ["Code établissement", "Matricule salarié", "Année", "Solde congés", "Congés pris"],
+            [[self.etab.code, mat, "2026", -2.5, 4]],
+        )).json()
+        self.assertEqual(analyse["job"]["lignes_valides"], 1, analyse)
+        self.assertEqual(self._executer(analyse["job"]["id"]).status_code, 200)
+        reprises = {r.code: (r.valeur, r.annee) for r in self.db.query(M.VariableRepriseDossier)}
+        self.assertEqual(reprises, {"CONGES_SOLDE": (-2.5, "2026"), "CONGES_PRIS": (4.0, "2026")})
+
+        # Les jours pris, eux, ne peuvent pas être négatifs.
+        refuse = self._analyser("cumuls_salaries", fichier_xlsx(
+            ["Code établissement", "Matricule salarié", "Année", "Congés pris"],
+            [[self.etab.code, mat, "2026", -1]],
+        )).json()
+        self.assertEqual(refuse["job"]["lignes_erreurs"], 1)
+
     def test_cumuls_salaries_erreurs(self):
         mat = self.t["salarie"].matricule
         contenu = fichier_xlsx(

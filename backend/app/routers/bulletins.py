@@ -223,7 +223,7 @@ def calculate_bulletin_paie(
             contrat_id=bulletin_in.contrat_id,
             mois=bulletin_in.mois,
             annee=bulletin_in.annee,
-            acompte=bulletin_in.acompte or 0.0
+            acompte=bulletin_in.acompte
         )
         if bulletin_in.commentaire:
             bulletin.commentaire = bulletin_in.commentaire

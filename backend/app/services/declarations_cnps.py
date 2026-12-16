@@ -221,7 +221,13 @@ def calculer_declaration(db: Session, etablissement: Etablissement, annee: int, 
             date_depart=_depart_dans_le_mois(contrat.depart_salarie, debut, fin),
             type_salarie=type_salarie,
             duree_travaillee=_duree_travaillee(type_salarie, contrat, bulletin),
-            salaire_brut=round(float(bulletin.salaire_brut or 0.0), 2),
+            # Un avantage en nature cotisé à sa valeur réelle peut dépasser le
+            # brut : le brut déclaré ne doit pas être inférieur à la base.
+            salaire_brut=round(max(
+                float(bulletin.salaire_brut or 0.0),
+                float(bulletin.net_imposable or 0.0),
+                float(retraite.base_p or 0.0) if retraite else 0.0,
+            ), 2),
             branches=branches,
         )
         if "1" in branches and retraite:

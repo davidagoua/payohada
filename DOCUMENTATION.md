@@ -545,6 +545,17 @@ partagé. Chaque instance dispose de son propre secret `JWT_SECRET`.
 
 ##  Changelog
 
+### [Unreleased] — Fusion de `main` : régimes des primes, transport, congés, acomptes
+
+#### Added
+- Régimes ITS et CNPS des primes, réglés par rubrique du plan de paie (frais d'emploi plafonnés à 10 %, franchises CNPS, frais réels, transport) ; la Console les modifie via `/api/v1/internal/plan-paie`. Migration `0007_regimes_primes`.
+- Reprise des soldes de congés (`GET`/`PUT /api/v1/contrats/{id}/reprise-conges`, colonnes d'import) et cumuls de congés de l'année passée et en cours sur le bulletin.
+
+#### Changed
+- Transport et téléphone hors de toutes les bases, au bas du bulletin ; transport versé au prorata des jours travaillés.
+- Un calcul qui ne précise pas d'acompte garde la part saisie à la main (`acompte_saisi`) ; un 0 l'efface. Les demandes validées ne sont retenues qu'une fois.
+- Ces règles, écrites en Python sur `main`, sont appliquées par le moteur Go (`moteur-paie/internal/calcul/primes.go`).
+
 ### [Unreleased] — Retrait de la couche plateforme
 
 La Console est la seule administration du SaaS : une instance et une base par

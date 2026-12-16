@@ -131,6 +131,34 @@ const handleDeleteOption = async (optionId) => {
   }
 }
 
+// Rubriques du plan de paie : elles portent le régime des primes.
+const planPaieItems = ref([])
+onMounted(async () => {
+  try {
+    planPaieItems.value = await get('/plan-paie') || []
+  } catch (e) {
+    console.error(e)
+  }
+})
+const rubriqueDe = prime => planPaieItems.value.find(r => r.code === String(prime.code || '').toUpperCase())
+
+const handleToggleJustifie = async (prime) => {
+  try {
+    // L'API garde la valeur des champs absents (base, taux, répétition…).
+    await put(`/contrats/primes/${prime.id}`, {
+      code: prime.code,
+      montant: Number(prime.montant),
+      mois: Number(prime.mois),
+      annee: String(prime.annee),
+      frais_justifies: !prime.frais_justifies
+    })
+    await fetchVariables()
+    emit('recalculer')
+  } catch (e) {
+    console.error('Error toggling prime justification:', e)
+  }
+}
+
 const handleTogglePrimePersistant = async (prime) => {
   try {
     const payload = {
@@ -230,8 +258,12 @@ watch(() => props.bulletin, () => fetchVariables(), { immediate: true })
             <div>
               <span class="font-bold text-slate-800 uppercase">{{ p.libelle }}</span>
               <span class="block text-[10px] text-slate-500 font-mono">
-                {{ formatXOF(p.montant) }}
+                {{ formatXOF(p.montant) }}<template v-if="p.nombre"> · {{ p.nombre }} unités</template>
               </span>
+              <label v-if="demandeJustificatif(rubriqueDe(p))" class="mt-1 flex items-center gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+                <Checkbox :model-value="!!p.frais_justifies" binary @change="handleToggleJustifie(p)" />
+                Frais justifiés (exonération ITS)
+              </label>
             </div>
           </div>
           <button @click="handleDeletePrime(p.id)" class="text-red-650 hover:text-red-750 p-1 cursor-pointer">

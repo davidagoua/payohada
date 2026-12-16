@@ -392,6 +392,7 @@ onMounted(() => {
                 fieldErrors.indemnite_transport ? 'border-red-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-red-50/30' : 'border-slate-300 focus:ring-2 focus:ring-green-500 focus:border-green-500'
               ]"
             />
+            <p class="mt-1 text-xs text-slate-500">Montant pour un mois complet (26 jours), versé selon les jours travaillés.</p>
             <p v-if="fieldErrors.indemnite_transport" class="mt-1 text-xs text-red-650 font-medium">{{ fieldErrors.indemnite_transport }}</p>
           </div>
           <div>
@@ -406,6 +407,7 @@ onMounted(() => {
                 fieldErrors.dotation_telephonique ? 'border-red-300 focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-red-50/30' : 'border-slate-300 focus:ring-2 focus:ring-green-500 focus:border-green-500'
               ]"
             />
+            <p class="mt-1 text-xs text-slate-500">Hors base imposable : s'ajoute au net, au bas du bulletin.</p>
             <p v-if="fieldErrors.dotation_telephonique" class="mt-1 text-xs text-red-650 font-medium">{{ fieldErrors.dotation_telephonique }}</p>
           </div>
         </div>

@@ -26,10 +26,9 @@ const definirCibles = (contratIds) => {
   cibles.value = [].concat(contratIds)
 }
 
-const acompteActuel = (contratId) => {
-  const ligne = (bulletinsMap.value[contratId]?.lignes || []).find(l => l.code === 'ACOMPTE')
-  return ligne?.montant_cs || 0
-}
+// Part saisie seulement : la ligne ACOMPTE comprend aussi les demandes validées,
+// que le moteur ajoute à chaque calcul.
+const acompteActuel = (contratId) => bulletinsMap.value[contratId]?.acompte_saisi || 0
 
 // Add Heure Supp state
 const hsModalOpen = ref(false)
@@ -53,6 +52,8 @@ const primeMode = ref('direct')
 const primeBase = ref(0)
 const primeTaux = ref(0)
 const primeEstPersistant = ref(false)
+const primeJustifiee = ref(false)
+const primeNombre = ref(null)
 
 // Acompte state
 const acompteModalOpen = ref(false)
@@ -79,6 +80,8 @@ const fetchPlanPaie = async () => {
     console.error("Error loading plan de paie:", e)
   }
 }
+
+const primeRubrique = computed(() => primesDisponibles.value.find(p => p.code === primeCode.value) || null)
 
 watch(primeCode, (newCode) => {
   const match = primesDisponibles.value.find(p => p.code === newCode)
@@ -114,6 +117,8 @@ const openPrimeModal = (contratIds) => {
   primeBase.value = 0
   primeTaux.value = 0
   primeEstPersistant.value = false
+  primeJustifiee.value = false
+  primeNombre.value = null
   primeModalOpen.value = true
 }
 
@@ -143,10 +148,10 @@ const openAcompteModal = (contratIds) => {
 
 /**
  * Applique la saisie à chaque contrat visé puis recalcule son bulletin.
- * `enregistrer(contratId)` envoie la variable ; `acompte(contratId)` donne
- * l'acompte à conserver lors du recalcul.
+ * `enregistrer(contratId)` envoie la variable ; `acompte` remplace l'acompte
+ * saisi. Sans lui, le serveur garde celui du bulletin.
  */
-const appliquerAuxCibles = async (enregistrer, acompte = acompteActuel) => {
+const appliquerAuxCibles = async (enregistrer, acompte) => {
   enCours.value = true
   let reussis = 0
   try {
@@ -157,7 +162,7 @@ const appliquerAuxCibles = async (enregistrer, acompte = acompteActuel) => {
           contrat_id: contratId,
           mois: Number(mois.value),
           annee: Number(annee.value),
-          acompte: Number(acompte(contratId)),
+          acompte,
           commentaire: 'Recalculé suite à modification des variables'
         })
         reussis++
@@ -239,7 +244,9 @@ const handleAddPrime = async () => {
     taux: primeMode.value === 'calcul' ? (Number(primeTaux.value) || null) : null,
     mois: Number(mois.value),
     annee: String(annee.value),
-    est_persistant: primeEstPersistant.value
+    est_persistant: primeEstPersistant.value,
+    frais_justifies: primeJustifiee.value,
+    nombre: Number(primeNombre.value) || null
   }
   if (await appliquerAuxCibles(id => post(`/contrats/${id}/primes`, payload))) {
     primeModalOpen.value = false
@@ -248,11 +255,13 @@ const handleAddPrime = async () => {
     primeBase.value = 0
     primeTaux.value = 0
     primeEstPersistant.value = false
+    primeJustifiee.value = false
+    primeNombre.value = null
   }
 }
 
 const handleSaveAcompte = async () => {
-  if (await appliquerAuxCibles(null, () => acompteMontant.value)) {
+  if (await appliquerAuxCibles(null, Number(acompteMontant.value))) {
     acompteModalOpen.value = false
   }
 }
@@ -450,6 +459,7 @@ onMounted(fetchPlanPaie)
               <InputText v-model="primeLibelle" placeholder="Ex: Prime de rendement" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm focus:ring-green-500 focus:border-green-500 bg-white" />
             </div>
           </div>
+          <PrimeRegime v-model:justifie="primeJustifiee" v-model:nombre="primeNombre" :rubrique="primeRubrique" class="col-span-2" />
           <div class="flex items-center space-x-2 pt-2">
             <Checkbox v-model="primeEstPersistant" id="prime_est_persistant" binary />
             <label for="prime_est_persistant" class="text-xs font-semibold uppercase tracking-wider text-slate-500 cursor-pointer">
@@ -480,7 +490,7 @@ onMounted(fetchPlanPaie)
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-500">Montant de l'acompte (FCFA)</label>
             <InputText v-model.number="acompteMontant" type="number" class="mt-1 block w-full px-3 py-2 border border-slate-350 rounded-lg text-sm font-mono focus:ring-green-500 focus:border-green-500 bg-white" />
-            <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer.</p>
+            <p class="text-[10px] text-slate-500 mt-1">Sera déduit directement du salaire net à payer. Les demandes d'acompte validées s'ajoutent automatiquement.</p>
             <p v-if="enGroupe" class="text-[10px] text-slate-500 mt-1">Le même montant remplacera l'acompte de chaque salarié sélectionné.</p>
           </div>
         </div>

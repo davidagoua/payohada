@@ -115,7 +115,7 @@ class CalculLotTests(unittest.TestCase):
         seconds = calculer_bulletins(self.db, [(c.id, 6, 2025, 0.0) for c in self.contrats])
         self.assertEqual([b.id for b in premiers], [b.id for b in seconds])
         self.assertEqual(self.db.query(M.LigneBulletinPaie).count(), lignes)
-        self.assertEqual(self.db.query(M.VariableBulletin).count(), 3 * len(self.contrats))
+        self.assertEqual(self.db.query(M.VariableBulletin).count(), 4 * len(self.contrats))
 
     def test_plusieurs_periodes_dans_un_lot(self):
         c = self.contrats[0]

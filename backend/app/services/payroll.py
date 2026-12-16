@@ -30,6 +30,7 @@ from app.models.models import (
 from app.config import settings
 from app.moteur import appeler, pb
 from app.services.avantages_nature import parametres_avantages, requete_vehicule
+from app.services.regimes_primes import ajouter_primes, regimes_des_primes
 
 logger = logging.getLogger(__name__)
 
@@ -241,6 +242,7 @@ class _DonneesPeriode:
         ).filter(Etablissement.id.in_(etabs_ids))}
         self.salaries = {s.id: s for s in db.query(Salarie).filter(Salarie.id.in_(salaries_ids))}
         self._constantes: dict[str, dict[str, float]] = {}
+        self._regimes: dict[str, dict] = {}
         self._db = db
 
         # Acomptes validés par l'entreprise : une demande validée est la source
@@ -294,6 +296,15 @@ class _DonneesPeriode:
         if pays not in self._constantes:
             self._constantes[pays] = constantes_actives(self._db, pays)
         return self._constantes[pays]
+
+
+    def regimes(self, etab: Optional[Etablissement]) -> dict:
+        """Régimes des primes du lot, d'après le plan de paie du pays."""
+        pays = _resolve_pays_code(self._db, etab)
+        if pays not in self._regimes:
+            toutes = [prime for groupe in self.primes.values() for prime in groupe]
+            self._regimes[pays] = regimes_des_primes(self._db, toutes, pays)
+        return self._regimes[pays]
 
 
 def _contrats_avec_horaires(db: Session, ids: list[int]) -> dict[int, Contrat]:
@@ -365,14 +376,7 @@ def construire_requete_bulletin(
     for hs in d.heures_sup.get(contrat.id, ()):
         requete.heures_sup.add(code=hs.code or "", nombre=float(hs.nombre or 0.0))
 
-    for prime in d.primes.get(contrat.id, ()):
-        p = requete.primes.add(code=prime.code or "", montant=float(prime.montant or 0.0))
-        if prime.libelle is not None:
-            p.libelle = prime.libelle
-        if prime.base is not None:
-            p.base = float(prime.base)
-        if prime.taux is not None:
-            p.taux = float(prime.taux)
+    ajouter_primes(requete, d.primes.get(contrat.id, ()), d.regimes(etab))
 
     for option in d.options.get(contrat.id, ()):
         o = requete.options.add(code=option.code or "", valeur_numerique=float(option.valeur_numerique or 0.0))
@@ -425,20 +429,24 @@ _BULLETIN_VALIDE = (
 )
 
 
-def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object]]) -> list[BulletinPaie | Exception]:
+def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object, float]]) -> list[BulletinPaie | Exception]:
     """Enregistre les bulletins calculés d'une période en **une transaction**.
 
     Les lignes et variables d'un bulletin recalculé sont remplacées. Un bulletin
     **validé** (période clôturée) n'est jamais recalculé silencieusement : il
     doit d'abord être invalidé, ce qui restaure les remboursements de prêts.
+
+    Chaque élément est `(contrat, résultat du moteur, acompte saisi)`. La part
+    saisie est mémorisée à part de la ligne ACOMPTE, qui comprend aussi les
+    acomptes relus à chaque calcul : la reprendre les retiendrait deux fois.
     """
-    ids = [contrat.id for contrat, _ in calcules]
+    ids = [contrat.id for contrat, _, _ in calcules]
     existants = {b.contrat_id: b for b in db.query(BulletinPaie).filter(
         BulletinPaie.contrat_id.in_(ids), BulletinPaie.mois == mois, BulletinPaie.annee == annee,
     )}
     issues: list[BulletinPaie | Exception] = []
-    a_ecrire: list[tuple[BulletinPaie, object]] = []
-    for contrat, resultat in calcules:
+    a_ecrire: list[tuple[BulletinPaie, object, float]] = []
+    for contrat, resultat, acompte_saisi in calcules:
         bulletin = existants.get(contrat.id)
         if bulletin is not None and bulletin.statut == "valide":
             issues.append(ValueError(_BULLETIN_VALIDE.format(mois=mois, annee=annee)))
@@ -449,17 +457,17 @@ def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, ob
             existants[contrat.id] = bulletin
         issues.append(bulletin)
         # Un contrat demandé deux fois : le dernier calcul l'emporte.
-        a_ecrire = [(b, r) for b, r in a_ecrire if b is not bulletin] + [(bulletin, resultat)]
+        a_ecrire = [e for e in a_ecrire if e[0] is not bulletin] + [(bulletin, resultat, acompte_saisi)]
     if not a_ecrire:
         return issues
 
-    anciens = [b.id for b, _ in a_ecrire if b.id is not None]
+    anciens = [b.id for b, _, _ in a_ecrire if b.id is not None]
     if anciens:
         db.query(LigneBulletinPaie).filter(LigneBulletinPaie.bulletin_id.in_(anciens)).delete(synchronize_session=False)
         db.query(VariableBulletin).filter(VariableBulletin.bulletin_id.in_(anciens)).delete(synchronize_session=False)
 
     maintenant = datetime.now()
-    for bulletin, resultat in a_ecrire:
+    for bulletin, resultat, _ in a_ecrire:
         bulletin.salaire_brut = resultat.salaire_brut
         bulletin.cotisations_salariales = resultat.cotisations_salariales
         bulletin.cotisations_patronales = resultat.cotisations_patronales
@@ -472,7 +480,7 @@ def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, ob
     db.flush()  # identifiants des nouveaux bulletins
 
     lignes, variables = [], []
-    for bulletin, resultat in a_ecrire:
+    for bulletin, resultat, acompte_saisi in a_ecrire:
         for ligne in resultat.lignes:
             lignes.append({
                 "bulletin_id": bulletin.id,
@@ -483,19 +491,20 @@ def _ecrire(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, ob
             ("BRUT", "Salaire Brut", resultat.salaire_brut),
             ("NET_PAYER", "Net à payer", resultat.net_a_payer),
             ("NET_IMP", "Brut imposable (ITS)", resultat.net_imposable),
+            ("ACOMPTE_SAISI", "Acompte saisi à la main", acompte_saisi),
         ):
             variables.append({"bulletin_id": bulletin.id, "code": code, "libelle": libelle, "valeur": valeur})
     if lignes:
         db.execute(insert(LigneBulletinPaie), lignes)
     db.execute(insert(VariableBulletin), variables)
-    ecrits = [b.id for b, _ in a_ecrire]
+    ecrits = [b.id for b, _, _ in a_ecrire]
     db.commit()
     # Recharge en une requête les bulletins expirés par le commit.
     db.query(BulletinPaie).filter(BulletinPaie.id.in_(ecrits)).all()
     return issues
 
 
-def _enregistrer(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object]]) -> list[BulletinPaie | Exception]:
+def _enregistrer(db: Session, mois: int, annee: int, calcules: list[tuple[Contrat, object, float]]) -> list[BulletinPaie | Exception]:
     """`_ecrire`, puis bulletin par bulletin si l'écriture groupée échoue.
 
     Une erreur de base sur un bulletin (contrainte, accès concurrent) ne doit
@@ -519,18 +528,20 @@ def _enregistrer(db: Session, mois: int, annee: int, calcules: list[tuple[Contra
     return issues
 
 
-def _preparer(db: Session, demandes: list[tuple[int, int, int, float]]):
+def _preparer(db: Session, demandes: list[tuple[int, int, int, Optional[float]]]):
     """Contrôles et requêtes moteur d'un lot (aucune écriture).
 
     Renvoie, dans l'ordre des demandes, `(contrat, requête)` ou l'exception
-    qui empêche le calcul (contrat introuvable, bulletin validé).
+    qui empêche le calcul (contrat introuvable, bulletin validé). Un acompte
+    `None` reprend la part saisie du bulletin existant.
     """
     contrats = _contrats_avec_horaires(db, list({d[0] for d in demandes}))
     periodes = defaultdict(list)
     for contrat_id, mois, annee, _ in demandes:
         if contrat_id in contrats:
             periodes[(mois, annee)].append(contrats[contrat_id])
-    donnees, valides = {}, set()
+    donnees, valides, acomptes_saisis = {}, set(), {}
+    sans_acompte = {d[:3] for d in demandes if d[3] is None}
     for (mois, annee), liste in periodes.items():
         donnees[(mois, annee)] = _DonneesPeriode(db, liste, mois, annee)
         valides.update(
@@ -539,8 +550,20 @@ def _preparer(db: Session, demandes: list[tuple[int, int, int, float]]):
                 BulletinPaie.mois == mois, BulletinPaie.annee == annee, BulletinPaie.statut == "valide",
             )
         )
+        a_reprendre = [c.id for c in liste if (c.id, mois, annee) in sans_acompte]
+        if a_reprendre:
+            for bulletin in db.query(BulletinPaie).options(
+                selectinload(BulletinPaie.variables_bulletin), selectinload(BulletinPaie.lignes),
+            ).filter(
+                BulletinPaie.contrat_id.in_(a_reprendre),
+                BulletinPaie.mois == mois, BulletinPaie.annee == annee,
+            ):
+                acomptes_saisis[(bulletin.contrat_id, mois, annee)] = bulletin.acompte_saisi
     preparees = []
     for contrat_id, mois, annee, acompte in demandes:
+        if acompte is None:
+            acompte = acomptes_saisis.get((contrat_id, mois, annee), 0.0)
+        acompte = round(float(acompte), 2)
         contrat = contrats.get(contrat_id)
         if contrat is None:
             preparees.append(ValueError("Contrat introuvable."))
@@ -553,8 +576,12 @@ def _preparer(db: Session, demandes: list[tuple[int, int, int, float]]):
     return preparees
 
 
-def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: float = 0.0) -> BulletinPaie:
-    """Calcule (ou recalcule) le bulletin d'un contrat pour un mois donné."""
+def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acompte: Optional[float] = None) -> BulletinPaie:
+    """Calcule (ou recalcule) le bulletin d'un contrat pour un mois donné.
+
+    `acompte` est la part saisie à la main. `None` garde celle du bulletin
+    existant ; 0 l'efface.
+    """
     (preparee,) = _preparer(db, [(contrat_id, mois, annee, acompte)])
     if isinstance(preparee, Exception):
         raise preparee
@@ -562,7 +589,7 @@ def calculate_payslip(db: Session, contrat_id: int, mois: int, annee: int, acomp
     # Le moteur est appelé avant toute écriture : s'il est indisponible, la
     # base reste intacte.
     resultat = appeler("CalculerBulletin", requete)
-    (issue,) = _enregistrer(db, mois, annee, [(contrat, resultat)])
+    (issue,) = _enregistrer(db, mois, annee, [(contrat, resultat, requete.acompte_saisi)])
     if isinstance(issue, Exception):
         raise issue
     from app.observabilite import bulletins_calcules
@@ -576,9 +603,12 @@ DELAI_PAR_BULLETIN_LOT = 0.05
 
 
 def calculer_bulletins(
-    db: Session, demandes: list[tuple[int, int, int, float]],
+    db: Session, demandes: list[tuple[int, int, int, Optional[float]]],
 ) -> list[BulletinPaie | Exception]:
     """Calcule un lot de bulletins `(contrat_id, mois, annee, acompte)`.
+
+    L'acompte suit la même règle que `calculate_payslip` : `None` garde la part
+    déjà saisie sur le bulletin.
 
     1. Lecture groupée des données (quelques requêtes pour tout le lot) ;
     2. **un seul appel** au moteur, qui calcule chaque bulletin dans une
@@ -591,13 +621,13 @@ def calculer_bulletins(
     pas : rien n'est alors écrit en base.
     """
     issues: list[BulletinPaie | Exception | None] = [None] * len(demandes)
-    a_calculer: list[tuple[int, Contrat]] = []
+    a_calculer: list[tuple[int, Contrat, float]] = []
     requetes = []
     for i, preparee in enumerate(_preparer(db, demandes)):
         if isinstance(preparee, Exception):
             issues[i] = preparee
         else:
-            a_calculer.append((i, preparee[0]))
+            a_calculer.append((i, preparee[0], preparee[1].acompte_saisi))
             requetes.append(preparee[1])
     if not requetes:
         return issues
@@ -607,19 +637,19 @@ def calculer_bulletins(
         pb.CalculerBulletinsRequest(bulletins=requetes),
         timeout=settings.MOTEUR_PAIE_TIMEOUT + DELAI_PAR_BULLETIN_LOT * len(requetes),
     )
-    periodes: dict[tuple[int, int], list[tuple[int, Contrat, object]]] = defaultdict(list)
-    for (i, contrat), res in zip(a_calculer, reponse.resultats):
+    periodes: dict[tuple[int, int], list[tuple[int, Contrat, object, float]]] = defaultdict(list)
+    for (i, contrat, acompte_saisi), res in zip(a_calculer, reponse.resultats):
         if res.WhichOneof("resultat") == "erreur":
             issues[i] = ValueError(res.erreur)
             continue
         _, mois, annee, _ = demandes[i]
-        periodes[(mois, annee)].append((i, contrat, res.bulletin))
+        periodes[(mois, annee)].append((i, contrat, res.bulletin, acompte_saisi))
     for (mois, annee), elements in periodes.items():
         try:
-            ecrits = _enregistrer(db, mois, annee, [(c, r) for _, c, r in elements])
+            ecrits = _enregistrer(db, mois, annee, [(c, r, a) for _, c, r, a in elements])
         except Exception as exc:  # noqa: BLE001 - un seul bulletin dans la période
             ecrits = [exc]
-        for (i, _, _), issue in zip(elements, ecrits):
+        for (i, _, _, _), issue in zip(elements, ecrits):
             issues[i] = issue
     from app.observabilite import bulletins_calcules
 

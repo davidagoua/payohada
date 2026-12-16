@@ -4,7 +4,7 @@ import re
 from sqlalchemy.orm import Session
 
 from app.models.models import BulletinPaie, VariableRepriseDossier
-from app.schemas.bulletin import BulletinCumuls, BulletinCumulRow
+from app.schemas.bulletin import BulletinCongesAnnee, BulletinCumuls, BulletinCumulRow
 from app.services.conges_gratification import JOURS_CONGES_PAR_MOIS
 
 #: Motif des codes d'heures supplémentaires : HS15, HS_15, HS-15, HS_100…
@@ -132,10 +132,21 @@ def compute_bulletin_cumuls(db: Session, bulletin: BulletinPaie) -> BulletinCumu
     mensuel_data["conges_pris"] = conges.pris_ce_mois
     mensuel_data["conges_solde"] = conges.solde
         
+    periodes_conges = (
+        (f"Année passée (report au 31/12/{conges.annee - 1})", conges.annee_passee),
+        (f"Année en cours ({conges.annee})", conges.annee_en_cours),
+    )
+
     return BulletinCumuls(
         mensuel=BulletinCumulRow(**mensuel_data),
         annuel=BulletinCumulRow(**annuel_totals),
         mois_anciennete=months_seniority,
         debut_anciennete=debut_anciennete,
         periode_avant_contrat=periode_avant_contrat,
+        conges_par_annee=[
+            BulletinCongesAnnee(
+                libelle=libelle, droits=periode.droits, pris=periode.pris, solde=periode.solde,
+            )
+            for libelle, periode in periodes_conges if periode is not None
+        ],
     )

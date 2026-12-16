@@ -214,7 +214,6 @@ const handleCalculateSingle = async (contratId) => {
       contrat_id: contratId,
       mois: Number(selectedMois.value),
       annee: Number(selectedAnnee.value),
-      acompte: 0.0,
       commentaire: "Généré depuis la gestion globale des bulletins"
     }
     const res = await post('/bulletins/calculer', payload)

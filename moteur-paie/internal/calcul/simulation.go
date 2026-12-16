@@ -16,6 +16,7 @@ func (e ErreurSaisie) Error() string { return e.Message }
 type noyauSimulation struct {
 	lignes                     []*pb.Ligne
 	brut, cs, cp, net          float64
+	netImposable               float64
 	ibs, ricf, cmuS, retraiteS float64
 }
 
@@ -83,7 +84,7 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 		deduction := float64(quantite * taux)
 		code := "ABS_" + strings.ToUpper(a.GetCode())
 
-		if strings.Contains(strings.ToUpper(a.GetCode()), "CONGE") {
+		if estCongeRemunere(a.GetCode()) {
 			libelle := "Heures congés pris"
 			if unite == "Jours" {
 				libelle = "Jours congés pris"
@@ -124,7 +125,20 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 		lignes = append(lignes, l)
 	}
 
-	for _, p := range r.GetPrimes() {
+	// Absences sans dates en simulation : les jours saisis sont retirés tels quels.
+	joursAbsents := 0.0
+	for _, a := range r.GetAbsences() {
+		if a.GetNbrJours() > 0 {
+			joursAbsents += a.GetNbrJours()
+		} else {
+			joursAbsents += math.Max(0, a.GetNbrHeures()) / 8.0
+		}
+	}
+	primes, primesTransport := separerTransport(r.GetPrimes())
+	lignesTransp, transport := lignesTransport(
+		r.GetIndemniteTransport(), primesTransport, Arrondi2(math.Max(0, joursOuvrablesMois-joursAbsents)),
+	)
+	for _, p := range primes {
 		lignes = append(lignes, lignePrime(p, strings.ToUpper(p.GetCode())))
 	}
 
@@ -151,7 +165,10 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 	cmuP := k.val("CMU_MONTANT_P", 500.0)
 	ricfParPart := math.Abs(k.val("RICF_MONTANT", -11000.0))
 
-	netImposable := math.Max(0, brut)
+	// Mêmes règles que le bulletin ; transport et téléphone hors bases.
+	ajustIts, ajustCnps := ajusterBases(brut, 0, primes, k)
+	netImposable := math.Max(0, brut+ajustIts)
+	assietteCnps := math.Max(0, brut+ajustCnps)
 	ibs, parts, ricfApplicable := CalculerIts(netImposable, r.GetSituationMatrimoniale(), int(r.GetEnfantsCharge()), ricfParPart)
 	ricf := -ricfApplicable
 
@@ -170,12 +187,7 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 	lignes = append(lignes, ligneRicf(netImposable, parts, ricfApplicable))
 	cs += ricf
 
-	plafonne := func(plafond float64) float64 {
-		if brut > 0 {
-			return math.Min(brut, plafond)
-		}
-		return 0
-	}
+	plafonne := func(plafond float64) float64 { return math.Min(assietteCnps, plafond) }
 	baseRetraite := plafonne(retPlafond)
 	retS := float64(baseRetraite * (retTauxS / 100.0))
 	retP := float64(baseRetraite * (retTauxP / 100.0))
@@ -199,10 +211,10 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 		{"TA", "Taxe d'apprentissage", taTauxP},
 		{"TFC", "Taxe Formation continue", tfcTauxP},
 	} {
-		m := float64(brut * (t.taux / 100.0))
+		m := float64(netImposable * (t.taux / 100.0))
 		cp += m
 		l := nouvelleLigne(t.code, t.libelle)
-		l.BaseP, l.TauxP, l.MontantCp = ptr(Arrondi2(brut)), ptr(t.taux), ptr(Arrondi2(m))
+		l.BaseP, l.TauxP, l.MontantCp = ptr(Arrondi2(netImposable)), ptr(t.taux), ptr(Arrondi2(m))
 		lignes = append(lignes, l)
 	}
 	for _, t := range []struct {
@@ -226,18 +238,6 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 	lignes = append(lignes, l)
 	cp += cmuP
 
-	transport := r.GetIndemniteTransport()
-	if transport > 0 {
-		l := nouvelleLigne("TRANSPORT", "Indemnité de transport")
-		l.BaseS, l.TauxS, l.MontantPr = ptr(26.0), ptr(Arrondi2(transport/26.0)), ptr(Arrondi2(transport))
-		lignes = append(lignes, l)
-	}
-	telephone := r.GetDotationTelephonique()
-	if telephone > 0 {
-		l := nouvelleLigne("TELEPHONE", "Dotation téléphonique")
-		l.MontantPr = ptr(Arrondi2(telephone))
-		lignes = append(lignes, l)
-	}
 	acompte := r.GetAcompte()
 	if acompte > 0 {
 		l := nouvelleLigne("ACOMPTE", "Retenues divers services ex : acomptes")
@@ -245,9 +245,18 @@ func simulerNoyau(r *pb.SimulerBulletinRequest, baseVal float64) noyauSimulation
 		lignes = append(lignes, l)
 	}
 
+	// Hors bases : tout au bas, comme sur le bulletin.
+	lignes = append(lignes, lignesTransp...)
+	telephone := r.GetDotationTelephonique()
+	if telephone > 0 {
+		l := nouvelleLigne("TELEPHONE", "Dotation téléphonique")
+		l.MontantPr = ptr(Arrondi2(telephone))
+		lignes = append(lignes, l)
+	}
+
 	return noyauSimulation{
 		lignes: lignes, brut: brut, cs: cs, cp: cp,
-		net: brut - cs - acompte + transport + telephone,
+		net: brut - cs - acompte + transport + telephone, netImposable: netImposable,
 		ibs: ibs, ricf: ricf, cmuS: cmuS, retraiteS: retS,
 	}
 }
@@ -335,14 +344,14 @@ func SimulerBulletin(r *pb.SimulerBulletinRequest) (*pb.SimulerBulletinResponse,
 		CotisationsSalariales: Arrondi2(n.cs),
 		CotisationsPatronales: Arrondi2(n.cp),
 		NetAPayer:             Arrondi2(n.net),
-		NetImposable:          Arrondi2(n.brut),
+		NetImposable:          Arrondi2(n.netImposable),
 		Lignes:                n.lignes,
 		Cumuls: &pb.CumulSimulation{
 			HeuresJours:   Arrondi2(heuresJours),
 			HeuresSupp:    Arrondi2(heuresSupp),
 			JoursAbsences: Arrondi2(joursAbsences),
 			SalaireBrut:   Arrondi2(n.brut),
-			BrutImposable: Arrondi2(n.brut),
+			BrutImposable: Arrondi2(n.netImposable),
 			BrutCnps:      Arrondi2(cnps),
 			BrutConges:    Arrondi2(n.brut),
 			Ibs:           Arrondi2(n.ibs),

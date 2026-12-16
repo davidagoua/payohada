@@ -32,7 +32,7 @@ CODES_COTISATIONS = (
     "CNPS_PF", "CNPS_AT", "CNPS_MATERNITE", "CMU_P",
 )
 CODES_NET = (
-    "TRANSPORT", "TELEPHONE", "ACOMPTE", "FRAIS_PROFESSIONNELS", "AUTRE_RETENUE",
+    "TRANSPORT", "TRANSPORT_PRIME", "TELEPHONE", "ACOMPTE", "FRAIS_PROFESSIONNELS", "AUTRE_RETENUE",
 )
 
 LIGNES_CUMULS = (
@@ -153,8 +153,8 @@ def _taux(valeur: Any, pourcentage: bool = True) -> str:
     if not pourcentage:
         return _nombre(nombre)
 
-    pourcent = nombre * 100 if 0 < nombre < 1 else nombre
-    texte = f"{pourcent:.3f}".rstrip("0").rstrip(".")
+    # Les taux sont enregistrés en pourcentage : 0,4 vaut 0,4 %, pas 40 %.
+    texte = f"{nombre:.3f}".rstrip("0").rstrip(".")
     return f"{texte.replace('.', ',')} %"
 
 
@@ -504,6 +504,27 @@ def _corps_bulletin(
         + "</tr>"
         for i in range(moitie)
     )
+    # Congés par année : report de l'année passée, s'il existe, et année en cours.
+    def jours(valeur: Any) -> str:
+        return f"{_nombre(valeur) or '0'} j"
+
+    corps_conges = "".join(
+        f"<tr><td>{_echappe(p.libelle)}</td>"
+        f'<td class="num">{jours(p.droits)}</td>'
+        f'<td class="num">{jours(p.pris)}</td>'
+        f'<td class="num fort">{jours(p.solde)}</td></tr>'
+        for p in getattr(cumuls, "conges_par_annee", None) or []
+    )
+    tableau_conges = f"""
+      <table>
+        <thead>
+          <tr>
+            <th style="width:49%">Cumul des congés payés</th><th style="width:17%">Droits</th>
+            <th style="width:17%">Pris</th><th style="width:17%">Solde</th>
+          </tr>
+        </thead>
+        <tbody>{corps_conges}</tbody>
+      </table>""" if corps_conges else ""
     cadre_cumuls = f"""
     <div class="cadre">
       <div class="cadre-titre">Cumuls</div>
@@ -518,6 +539,7 @@ def _corps_bulletin(
         </thead>
         <tbody>{corps_cumuls}</tbody>
       </table>
+      {tableau_conges}
     </div>"""
 
     # ── Pied ─────────────────────────────────────────────────────────

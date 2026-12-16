@@ -118,12 +118,24 @@ message HeureSup {
   double nombre = 2;
 }
 
+// Régime d'une rubrique, réglé dans le plan de paie. Une valeur vide vaut
+// « soumis en totalité ».
+message RegimePrime {
+  string its = 1;               // "IMPOSABLE" | "FORFAIT_10" | "FRAIS_REELS" | "TRANSPORT"
+  string cnps = 2;              // "SOUMIS" | "FRANCHISE" | "FRAIS_REELS" | "TRANSPORT"
+  double franchise_heures = 3;  // franchise CNPS, en nombre de SMIG horaires
+  bool par_unite = 4;           // franchise due par unité (un panier), non par mois
+}
+
 message Prime {
   string code = 1;
   optional string libelle = 2;
   double montant = 3;
   optional double base = 4;
   optional double taux = 5;
+  bool frais_justifies = 6;     // condition de toute exonération pour frais
+  double nombre = 7;            // unités, pour une franchise due par unité
+  optional RegimePrime regime = 8;
 }
 
 message OptionPaie {

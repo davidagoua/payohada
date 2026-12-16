@@ -581,20 +581,93 @@ func (x *HeureSup) GetNombre() float64 {
 	return 0
 }
 
+// Régime d'une rubrique, réglé dans le plan de paie. Une valeur vide vaut
+// « soumis en totalité ».
+type RegimePrime struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Its             string                 `protobuf:"bytes,1,opt,name=its,proto3" json:"its,omitempty"`                                                  // "IMPOSABLE" | "FORFAIT_10" | "FRAIS_REELS" | "TRANSPORT"
+	Cnps            string                 `protobuf:"bytes,2,opt,name=cnps,proto3" json:"cnps,omitempty"`                                                // "SOUMIS" | "FRANCHISE" | "FRAIS_REELS" | "TRANSPORT"
+	FranchiseHeures float64                `protobuf:"fixed64,3,opt,name=franchise_heures,json=franchiseHeures,proto3" json:"franchise_heures,omitempty"` // franchise CNPS, en nombre de SMIG horaires
+	ParUnite        bool                   `protobuf:"varint,4,opt,name=par_unite,json=parUnite,proto3" json:"par_unite,omitempty"`                       // franchise due par unité (un panier), non par mois
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RegimePrime) Reset() {
+	*x = RegimePrime{}
+	mi := &file_paie_v1_moteur_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegimePrime) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegimePrime) ProtoMessage() {}
+
+func (x *RegimePrime) ProtoReflect() protoreflect.Message {
+	mi := &file_paie_v1_moteur_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegimePrime.ProtoReflect.Descriptor instead.
+func (*RegimePrime) Descriptor() ([]byte, []int) {
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RegimePrime) GetIts() string {
+	if x != nil {
+		return x.Its
+	}
+	return ""
+}
+
+func (x *RegimePrime) GetCnps() string {
+	if x != nil {
+		return x.Cnps
+	}
+	return ""
+}
+
+func (x *RegimePrime) GetFranchiseHeures() float64 {
+	if x != nil {
+		return x.FranchiseHeures
+	}
+	return 0
+}
+
+func (x *RegimePrime) GetParUnite() bool {
+	if x != nil {
+		return x.ParUnite
+	}
+	return false
+}
+
 type Prime struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	Libelle       *string                `protobuf:"bytes,2,opt,name=libelle,proto3,oneof" json:"libelle,omitempty"`
-	Montant       float64                `protobuf:"fixed64,3,opt,name=montant,proto3" json:"montant,omitempty"`
-	Base          *float64               `protobuf:"fixed64,4,opt,name=base,proto3,oneof" json:"base,omitempty"`
-	Taux          *float64               `protobuf:"fixed64,5,opt,name=taux,proto3,oneof" json:"taux,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Code           string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Libelle        *string                `protobuf:"bytes,2,opt,name=libelle,proto3,oneof" json:"libelle,omitempty"`
+	Montant        float64                `protobuf:"fixed64,3,opt,name=montant,proto3" json:"montant,omitempty"`
+	Base           *float64               `protobuf:"fixed64,4,opt,name=base,proto3,oneof" json:"base,omitempty"`
+	Taux           *float64               `protobuf:"fixed64,5,opt,name=taux,proto3,oneof" json:"taux,omitempty"`
+	FraisJustifies bool                   `protobuf:"varint,6,opt,name=frais_justifies,json=fraisJustifies,proto3" json:"frais_justifies,omitempty"` // condition de toute exonération pour frais
+	Nombre         float64                `protobuf:"fixed64,7,opt,name=nombre,proto3" json:"nombre,omitempty"`                                      // unités, pour une franchise due par unité
+	Regime         *RegimePrime           `protobuf:"bytes,8,opt,name=regime,proto3,oneof" json:"regime,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Prime) Reset() {
 	*x = Prime{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[7]
+	mi := &file_paie_v1_moteur_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +679,7 @@ func (x *Prime) String() string {
 func (*Prime) ProtoMessage() {}
 
 func (x *Prime) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[7]
+	mi := &file_paie_v1_moteur_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +692,7 @@ func (x *Prime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Prime.ProtoReflect.Descriptor instead.
 func (*Prime) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{7}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Prime) GetCode() string {
@@ -657,6 +730,27 @@ func (x *Prime) GetTaux() float64 {
 	return 0
 }
 
+func (x *Prime) GetFraisJustifies() bool {
+	if x != nil {
+		return x.FraisJustifies
+	}
+	return false
+}
+
+func (x *Prime) GetNombre() float64 {
+	if x != nil {
+		return x.Nombre
+	}
+	return 0
+}
+
+func (x *Prime) GetRegime() *RegimePrime {
+	if x != nil {
+		return x.Regime
+	}
+	return nil
+}
+
 type OptionPaie struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Code            string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
@@ -668,7 +762,7 @@ type OptionPaie struct {
 
 func (x *OptionPaie) Reset() {
 	*x = OptionPaie{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[8]
+	mi := &file_paie_v1_moteur_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -680,7 +774,7 @@ func (x *OptionPaie) String() string {
 func (*OptionPaie) ProtoMessage() {}
 
 func (x *OptionPaie) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[8]
+	mi := &file_paie_v1_moteur_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -693,7 +787,7 @@ func (x *OptionPaie) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OptionPaie.ProtoReflect.Descriptor instead.
 func (*OptionPaie) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{8}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *OptionPaie) GetCode() string {
@@ -729,7 +823,7 @@ type Pret struct {
 
 func (x *Pret) Reset() {
 	*x = Pret{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[9]
+	mi := &file_paie_v1_moteur_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +835,7 @@ func (x *Pret) String() string {
 func (*Pret) ProtoMessage() {}
 
 func (x *Pret) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[9]
+	mi := &file_paie_v1_moteur_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +848,7 @@ func (x *Pret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pret.ProtoReflect.Descriptor instead.
 func (*Pret) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{9}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Pret) GetId() int64 {
@@ -799,7 +893,7 @@ type SoldeToutCompte struct {
 
 func (x *SoldeToutCompte) Reset() {
 	*x = SoldeToutCompte{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[10]
+	mi := &file_paie_v1_moteur_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -811,7 +905,7 @@ func (x *SoldeToutCompte) String() string {
 func (*SoldeToutCompte) ProtoMessage() {}
 
 func (x *SoldeToutCompte) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[10]
+	mi := &file_paie_v1_moteur_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -824,7 +918,7 @@ func (x *SoldeToutCompte) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SoldeToutCompte.ProtoReflect.Descriptor instead.
 func (*SoldeToutCompte) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{10}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SoldeToutCompte) GetDateSortie() string {
@@ -890,7 +984,7 @@ type CalculerBulletinRequest struct {
 
 func (x *CalculerBulletinRequest) Reset() {
 	*x = CalculerBulletinRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[11]
+	mi := &file_paie_v1_moteur_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +996,7 @@ func (x *CalculerBulletinRequest) String() string {
 func (*CalculerBulletinRequest) ProtoMessage() {}
 
 func (x *CalculerBulletinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[11]
+	mi := &file_paie_v1_moteur_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1009,7 @@ func (x *CalculerBulletinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerBulletinRequest.ProtoReflect.Descriptor instead.
 func (*CalculerBulletinRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{11}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CalculerBulletinRequest) GetMois() int32 {
@@ -1046,7 +1140,7 @@ type CalculerBulletinResponse struct {
 
 func (x *CalculerBulletinResponse) Reset() {
 	*x = CalculerBulletinResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[12]
+	mi := &file_paie_v1_moteur_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1058,7 +1152,7 @@ func (x *CalculerBulletinResponse) String() string {
 func (*CalculerBulletinResponse) ProtoMessage() {}
 
 func (x *CalculerBulletinResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[12]
+	mi := &file_paie_v1_moteur_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1071,7 +1165,7 @@ func (x *CalculerBulletinResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerBulletinResponse.ProtoReflect.Descriptor instead.
 func (*CalculerBulletinResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{12}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CalculerBulletinResponse) GetLignes() []*Ligne {
@@ -1125,7 +1219,7 @@ type CalculerBulletinsRequest struct {
 
 func (x *CalculerBulletinsRequest) Reset() {
 	*x = CalculerBulletinsRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[13]
+	mi := &file_paie_v1_moteur_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1231,7 @@ func (x *CalculerBulletinsRequest) String() string {
 func (*CalculerBulletinsRequest) ProtoMessage() {}
 
 func (x *CalculerBulletinsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[13]
+	mi := &file_paie_v1_moteur_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1244,7 @@ func (x *CalculerBulletinsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerBulletinsRequest.ProtoReflect.Descriptor instead.
 func (*CalculerBulletinsRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{13}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CalculerBulletinsRequest) GetBulletins() []*CalculerBulletinRequest {
@@ -1173,7 +1267,7 @@ type ResultatBulletinLot struct {
 
 func (x *ResultatBulletinLot) Reset() {
 	*x = ResultatBulletinLot{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[14]
+	mi := &file_paie_v1_moteur_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1185,7 +1279,7 @@ func (x *ResultatBulletinLot) String() string {
 func (*ResultatBulletinLot) ProtoMessage() {}
 
 func (x *ResultatBulletinLot) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[14]
+	mi := &file_paie_v1_moteur_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1198,7 +1292,7 @@ func (x *ResultatBulletinLot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatBulletinLot.ProtoReflect.Descriptor instead.
 func (*ResultatBulletinLot) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{14}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ResultatBulletinLot) GetResultat() isResultatBulletinLot_Resultat {
@@ -1253,7 +1347,7 @@ type CalculerBulletinsResponse struct {
 
 func (x *CalculerBulletinsResponse) Reset() {
 	*x = CalculerBulletinsResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[15]
+	mi := &file_paie_v1_moteur_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +1359,7 @@ func (x *CalculerBulletinsResponse) String() string {
 func (*CalculerBulletinsResponse) ProtoMessage() {}
 
 func (x *CalculerBulletinsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[15]
+	mi := &file_paie_v1_moteur_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +1372,7 @@ func (x *CalculerBulletinsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerBulletinsResponse.ProtoReflect.Descriptor instead.
 func (*CalculerBulletinsResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{15}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CalculerBulletinsResponse) GetResultats() []*ResultatBulletinLot {
@@ -1299,7 +1393,7 @@ type SimulationAbsence struct {
 
 func (x *SimulationAbsence) Reset() {
 	*x = SimulationAbsence{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[16]
+	mi := &file_paie_v1_moteur_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1311,7 +1405,7 @@ func (x *SimulationAbsence) String() string {
 func (*SimulationAbsence) ProtoMessage() {}
 
 func (x *SimulationAbsence) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[16]
+	mi := &file_paie_v1_moteur_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1324,7 +1418,7 @@ func (x *SimulationAbsence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SimulationAbsence.ProtoReflect.Descriptor instead.
 func (*SimulationAbsence) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{16}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SimulationAbsence) GetCode() string {
@@ -1374,7 +1468,7 @@ type SimulerBulletinRequest struct {
 
 func (x *SimulerBulletinRequest) Reset() {
 	*x = SimulerBulletinRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[17]
+	mi := &file_paie_v1_moteur_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1386,7 +1480,7 @@ func (x *SimulerBulletinRequest) String() string {
 func (*SimulerBulletinRequest) ProtoMessage() {}
 
 func (x *SimulerBulletinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[17]
+	mi := &file_paie_v1_moteur_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1399,7 +1493,7 @@ func (x *SimulerBulletinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SimulerBulletinRequest.ProtoReflect.Descriptor instead.
 func (*SimulerBulletinRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{17}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SimulerBulletinRequest) GetSalaireMensuel() float64 {
@@ -1547,7 +1641,7 @@ type CumulSimulation struct {
 
 func (x *CumulSimulation) Reset() {
 	*x = CumulSimulation{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[18]
+	mi := &file_paie_v1_moteur_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1559,7 +1653,7 @@ func (x *CumulSimulation) String() string {
 func (*CumulSimulation) ProtoMessage() {}
 
 func (x *CumulSimulation) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[18]
+	mi := &file_paie_v1_moteur_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1572,7 +1666,7 @@ func (x *CumulSimulation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CumulSimulation.ProtoReflect.Descriptor instead.
 func (*CumulSimulation) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{18}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CumulSimulation) GetHeuresJours() float64 {
@@ -1667,7 +1761,7 @@ type SimulerBulletinResponse struct {
 
 func (x *SimulerBulletinResponse) Reset() {
 	*x = SimulerBulletinResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[19]
+	mi := &file_paie_v1_moteur_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1679,7 +1773,7 @@ func (x *SimulerBulletinResponse) String() string {
 func (*SimulerBulletinResponse) ProtoMessage() {}
 
 func (x *SimulerBulletinResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[19]
+	mi := &file_paie_v1_moteur_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1692,7 +1786,7 @@ func (x *SimulerBulletinResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SimulerBulletinResponse.ProtoReflect.Descriptor instead.
 func (*SimulerBulletinResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{19}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SimulerBulletinResponse) GetSalaireBrut() float64 {
@@ -1756,7 +1850,7 @@ type CalculerItsRequest struct {
 
 func (x *CalculerItsRequest) Reset() {
 	*x = CalculerItsRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[20]
+	mi := &file_paie_v1_moteur_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1768,7 +1862,7 @@ func (x *CalculerItsRequest) String() string {
 func (*CalculerItsRequest) ProtoMessage() {}
 
 func (x *CalculerItsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[20]
+	mi := &file_paie_v1_moteur_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1781,7 +1875,7 @@ func (x *CalculerItsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerItsRequest.ProtoReflect.Descriptor instead.
 func (*CalculerItsRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{20}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CalculerItsRequest) GetBaseImposable() float64 {
@@ -1823,7 +1917,7 @@ type CalculerItsResponse struct {
 
 func (x *CalculerItsResponse) Reset() {
 	*x = CalculerItsResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[21]
+	mi := &file_paie_v1_moteur_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1835,7 +1929,7 @@ func (x *CalculerItsResponse) String() string {
 func (*CalculerItsResponse) ProtoMessage() {}
 
 func (x *CalculerItsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[21]
+	mi := &file_paie_v1_moteur_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1848,7 +1942,7 @@ func (x *CalculerItsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalculerItsResponse.ProtoReflect.Descriptor instead.
 func (*CalculerItsResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{21}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CalculerItsResponse) GetIbs() float64 {
@@ -1885,7 +1979,7 @@ type ResoudreBrutRequest struct {
 
 func (x *ResoudreBrutRequest) Reset() {
 	*x = ResoudreBrutRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[22]
+	mi := &file_paie_v1_moteur_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +1991,7 @@ func (x *ResoudreBrutRequest) String() string {
 func (*ResoudreBrutRequest) ProtoMessage() {}
 
 func (x *ResoudreBrutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[22]
+	mi := &file_paie_v1_moteur_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +2004,7 @@ func (x *ResoudreBrutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResoudreBrutRequest.ProtoReflect.Descriptor instead.
 func (*ResoudreBrutRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{22}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ResoudreBrutRequest) GetUnite() string {
@@ -1959,7 +2053,7 @@ type ResoudreBrutResponse struct {
 
 func (x *ResoudreBrutResponse) Reset() {
 	*x = ResoudreBrutResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[23]
+	mi := &file_paie_v1_moteur_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1971,7 +2065,7 @@ func (x *ResoudreBrutResponse) String() string {
 func (*ResoudreBrutResponse) ProtoMessage() {}
 
 func (x *ResoudreBrutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[23]
+	mi := &file_paie_v1_moteur_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1984,7 +2078,7 @@ func (x *ResoudreBrutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResoudreBrutResponse.ProtoReflect.Descriptor instead.
 func (*ResoudreBrutResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{23}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResoudreBrutResponse) GetBrutMensuel() float64 {
@@ -2017,7 +2111,7 @@ type MajorationHeureSupRequest struct {
 
 func (x *MajorationHeureSupRequest) Reset() {
 	*x = MajorationHeureSupRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[24]
+	mi := &file_paie_v1_moteur_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2029,7 +2123,7 @@ func (x *MajorationHeureSupRequest) String() string {
 func (*MajorationHeureSupRequest) ProtoMessage() {}
 
 func (x *MajorationHeureSupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[24]
+	mi := &file_paie_v1_moteur_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2042,7 +2136,7 @@ func (x *MajorationHeureSupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MajorationHeureSupRequest.ProtoReflect.Descriptor instead.
 func (*MajorationHeureSupRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{24}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *MajorationHeureSupRequest) GetCode() string {
@@ -2061,7 +2155,7 @@ type MajorationHeureSupResponse struct {
 
 func (x *MajorationHeureSupResponse) Reset() {
 	*x = MajorationHeureSupResponse{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[25]
+	mi := &file_paie_v1_moteur_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2073,7 +2167,7 @@ func (x *MajorationHeureSupResponse) String() string {
 func (*MajorationHeureSupResponse) ProtoMessage() {}
 
 func (x *MajorationHeureSupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[25]
+	mi := &file_paie_v1_moteur_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2086,7 +2180,7 @@ func (x *MajorationHeureSupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MajorationHeureSupResponse.ProtoReflect.Descriptor instead.
 func (*MajorationHeureSupResponse) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{25}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MajorationHeureSupResponse) GetMajoration() float64 {
@@ -2115,7 +2209,7 @@ type AvantageVehiculeRequest struct {
 
 func (x *AvantageVehiculeRequest) Reset() {
 	*x = AvantageVehiculeRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[26]
+	mi := &file_paie_v1_moteur_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2127,7 +2221,7 @@ func (x *AvantageVehiculeRequest) String() string {
 func (*AvantageVehiculeRequest) ProtoMessage() {}
 
 func (x *AvantageVehiculeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[26]
+	mi := &file_paie_v1_moteur_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2140,7 +2234,7 @@ func (x *AvantageVehiculeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AvantageVehiculeRequest.ProtoReflect.Descriptor instead.
 func (*AvantageVehiculeRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{26}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AvantageVehiculeRequest) GetTypeMiseADisposition() string {
@@ -2238,7 +2332,7 @@ type ResultatVehicule struct {
 
 func (x *ResultatVehicule) Reset() {
 	*x = ResultatVehicule{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[27]
+	mi := &file_paie_v1_moteur_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2250,7 +2344,7 @@ func (x *ResultatVehicule) String() string {
 func (*ResultatVehicule) ProtoMessage() {}
 
 func (x *ResultatVehicule) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[27]
+	mi := &file_paie_v1_moteur_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2263,7 +2357,7 @@ func (x *ResultatVehicule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatVehicule.ProtoReflect.Descriptor instead.
 func (*ResultatVehicule) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{27}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ResultatVehicule) GetTypeMiseADisposition() string {
@@ -2360,7 +2454,7 @@ type ParametresAvantages struct {
 
 func (x *ParametresAvantages) Reset() {
 	*x = ParametresAvantages{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[28]
+	mi := &file_paie_v1_moteur_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2372,7 +2466,7 @@ func (x *ParametresAvantages) String() string {
 func (*ParametresAvantages) ProtoMessage() {}
 
 func (x *ParametresAvantages) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[28]
+	mi := &file_paie_v1_moteur_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2385,7 +2479,7 @@ func (x *ParametresAvantages) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ParametresAvantages.ProtoReflect.Descriptor instead.
 func (*ParametresAvantages) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{28}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ParametresAvantages) GetLogementFourni() bool {
@@ -2504,7 +2598,7 @@ type AvantagesNatureSaisis struct {
 
 func (x *AvantagesNatureSaisis) Reset() {
 	*x = AvantagesNatureSaisis{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[29]
+	mi := &file_paie_v1_moteur_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2516,7 +2610,7 @@ func (x *AvantagesNatureSaisis) String() string {
 func (*AvantagesNatureSaisis) ProtoMessage() {}
 
 func (x *AvantagesNatureSaisis) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[29]
+	mi := &file_paie_v1_moteur_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2529,7 +2623,7 @@ func (x *AvantagesNatureSaisis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AvantagesNatureSaisis.ProtoReflect.Descriptor instead.
 func (*AvantagesNatureSaisis) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{29}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AvantagesNatureSaisis) GetParametres() *ParametresAvantages {
@@ -2558,7 +2652,7 @@ type AvantagesNatureRequest struct {
 
 func (x *AvantagesNatureRequest) Reset() {
 	*x = AvantagesNatureRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[30]
+	mi := &file_paie_v1_moteur_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2570,7 +2664,7 @@ func (x *AvantagesNatureRequest) String() string {
 func (*AvantagesNatureRequest) ProtoMessage() {}
 
 func (x *AvantagesNatureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[30]
+	mi := &file_paie_v1_moteur_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2583,7 +2677,7 @@ func (x *AvantagesNatureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AvantagesNatureRequest.ProtoReflect.Descriptor instead.
 func (*AvantagesNatureRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{30}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AvantagesNatureRequest) GetSalaireEtPrimesImposables() float64 {
@@ -2619,7 +2713,7 @@ type ComposanteAvantage struct {
 
 func (x *ComposanteAvantage) Reset() {
 	*x = ComposanteAvantage{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[31]
+	mi := &file_paie_v1_moteur_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2631,7 +2725,7 @@ func (x *ComposanteAvantage) String() string {
 func (*ComposanteAvantage) ProtoMessage() {}
 
 func (x *ComposanteAvantage) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[31]
+	mi := &file_paie_v1_moteur_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2644,7 +2738,7 @@ func (x *ComposanteAvantage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComposanteAvantage.ProtoReflect.Descriptor instead.
 func (*ComposanteAvantage) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{31}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ComposanteAvantage) GetCode() string {
@@ -2693,7 +2787,7 @@ type ResultatAvantagesNature struct {
 
 func (x *ResultatAvantagesNature) Reset() {
 	*x = ResultatAvantagesNature{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[32]
+	mi := &file_paie_v1_moteur_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2705,7 +2799,7 @@ func (x *ResultatAvantagesNature) String() string {
 func (*ResultatAvantagesNature) ProtoMessage() {}
 
 func (x *ResultatAvantagesNature) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[32]
+	mi := &file_paie_v1_moteur_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2718,7 +2812,7 @@ func (x *ResultatAvantagesNature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatAvantagesNature.ProtoReflect.Descriptor instead.
 func (*ResultatAvantagesNature) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{32}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ResultatAvantagesNature) GetComposantes() []*ComposanteAvantage {
@@ -2805,7 +2899,7 @@ type TrancheIndemnite struct {
 
 func (x *TrancheIndemnite) Reset() {
 	*x = TrancheIndemnite{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[33]
+	mi := &file_paie_v1_moteur_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2817,7 +2911,7 @@ func (x *TrancheIndemnite) String() string {
 func (*TrancheIndemnite) ProtoMessage() {}
 
 func (x *TrancheIndemnite) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[33]
+	mi := &file_paie_v1_moteur_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2830,7 +2924,7 @@ func (x *TrancheIndemnite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrancheIndemnite.ProtoReflect.Descriptor instead.
 func (*TrancheIndemnite) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{33}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TrancheIndemnite) GetLibelle() string {
@@ -2889,7 +2983,7 @@ type IndemniteRuptureRequest struct {
 
 func (x *IndemniteRuptureRequest) Reset() {
 	*x = IndemniteRuptureRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[34]
+	mi := &file_paie_v1_moteur_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2901,7 +2995,7 @@ func (x *IndemniteRuptureRequest) String() string {
 func (*IndemniteRuptureRequest) ProtoMessage() {}
 
 func (x *IndemniteRuptureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[34]
+	mi := &file_paie_v1_moteur_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2914,7 +3008,7 @@ func (x *IndemniteRuptureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndemniteRuptureRequest.ProtoReflect.Descriptor instead.
 func (*IndemniteRuptureRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{34}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *IndemniteRuptureRequest) GetSalaires_12Mois() []*ValeurOptionnelle {
@@ -2969,7 +3063,7 @@ type ResultatIndemniteRupture struct {
 
 func (x *ResultatIndemniteRupture) Reset() {
 	*x = ResultatIndemniteRupture{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[35]
+	mi := &file_paie_v1_moteur_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2981,7 +3075,7 @@ func (x *ResultatIndemniteRupture) String() string {
 func (*ResultatIndemniteRupture) ProtoMessage() {}
 
 func (x *ResultatIndemniteRupture) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[35]
+	mi := &file_paie_v1_moteur_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2994,7 +3088,7 @@ func (x *ResultatIndemniteRupture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatIndemniteRupture.ProtoReflect.Descriptor instead.
 func (*ResultatIndemniteRupture) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{35}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ResultatIndemniteRupture) GetAncienneteMois() int32 {
@@ -3072,7 +3166,7 @@ type IndemniteDecesRequest struct {
 
 func (x *IndemniteDecesRequest) Reset() {
 	*x = IndemniteDecesRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[36]
+	mi := &file_paie_v1_moteur_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3084,7 +3178,7 @@ func (x *IndemniteDecesRequest) String() string {
 func (*IndemniteDecesRequest) ProtoMessage() {}
 
 func (x *IndemniteDecesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[36]
+	mi := &file_paie_v1_moteur_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3097,7 +3191,7 @@ func (x *IndemniteDecesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndemniteDecesRequest.ProtoReflect.Descriptor instead.
 func (*IndemniteDecesRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{36}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *IndemniteDecesRequest) GetSalaires_12Mois() []*ValeurOptionnelle {
@@ -3146,7 +3240,7 @@ type ResultatIndemniteDeces struct {
 
 func (x *ResultatIndemniteDeces) Reset() {
 	*x = ResultatIndemniteDeces{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[37]
+	mi := &file_paie_v1_moteur_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3158,7 +3252,7 @@ func (x *ResultatIndemniteDeces) String() string {
 func (*ResultatIndemniteDeces) ProtoMessage() {}
 
 func (x *ResultatIndemniteDeces) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[37]
+	mi := &file_paie_v1_moteur_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3171,7 +3265,7 @@ func (x *ResultatIndemniteDeces) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatIndemniteDeces.ProtoReflect.Descriptor instead.
 func (*ResultatIndemniteDeces) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{37}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ResultatIndemniteDeces) GetAncienneteMois() int32 {
@@ -3254,7 +3348,7 @@ type IndemniteFinCddRequest struct {
 
 func (x *IndemniteFinCddRequest) Reset() {
 	*x = IndemniteFinCddRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[38]
+	mi := &file_paie_v1_moteur_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3266,7 +3360,7 @@ func (x *IndemniteFinCddRequest) String() string {
 func (*IndemniteFinCddRequest) ProtoMessage() {}
 
 func (x *IndemniteFinCddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[38]
+	mi := &file_paie_v1_moteur_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3279,7 +3373,7 @@ func (x *IndemniteFinCddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndemniteFinCddRequest.ProtoReflect.Descriptor instead.
 func (*IndemniteFinCddRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{38}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *IndemniteFinCddRequest) GetTotalBrutCdd() float64 {
@@ -3310,7 +3404,7 @@ type ResultatFinCdd struct {
 
 func (x *ResultatFinCdd) Reset() {
 	*x = ResultatFinCdd{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[39]
+	mi := &file_paie_v1_moteur_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3322,7 +3416,7 @@ func (x *ResultatFinCdd) String() string {
 func (*ResultatFinCdd) ProtoMessage() {}
 
 func (x *ResultatFinCdd) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[39]
+	mi := &file_paie_v1_moteur_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3335,7 +3429,7 @@ func (x *ResultatFinCdd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatFinCdd.ProtoReflect.Descriptor instead.
 func (*ResultatFinCdd) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{39}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ResultatFinCdd) GetTotalBrutCdd() float64 {
@@ -3395,7 +3489,7 @@ type CongesPayesRequest struct {
 
 func (x *CongesPayesRequest) Reset() {
 	*x = CongesPayesRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[40]
+	mi := &file_paie_v1_moteur_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3407,7 +3501,7 @@ func (x *CongesPayesRequest) String() string {
 func (*CongesPayesRequest) ProtoMessage() {}
 
 func (x *CongesPayesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[40]
+	mi := &file_paie_v1_moteur_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3420,7 +3514,7 @@ func (x *CongesPayesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CongesPayesRequest.ProtoReflect.Descriptor instead.
 func (*CongesPayesRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{40}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CongesPayesRequest) GetRemunerations() []*ValeurOptionnelle {
@@ -3499,7 +3593,7 @@ type ResultatConges struct {
 
 func (x *ResultatConges) Reset() {
 	*x = ResultatConges{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[41]
+	mi := &file_paie_v1_moteur_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3511,7 +3605,7 @@ func (x *ResultatConges) String() string {
 func (*ResultatConges) ProtoMessage() {}
 
 func (x *ResultatConges) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[41]
+	mi := &file_paie_v1_moteur_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3524,7 +3618,7 @@ func (x *ResultatConges) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatConges.ProtoReflect.Descriptor instead.
 func (*ResultatConges) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{41}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ResultatConges) GetRemunerationTotale() float64 {
@@ -3673,7 +3767,7 @@ type GratificationRequest struct {
 
 func (x *GratificationRequest) Reset() {
 	*x = GratificationRequest{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[42]
+	mi := &file_paie_v1_moteur_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3685,7 +3779,7 @@ func (x *GratificationRequest) String() string {
 func (*GratificationRequest) ProtoMessage() {}
 
 func (x *GratificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[42]
+	mi := &file_paie_v1_moteur_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3698,7 +3792,7 @@ func (x *GratificationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GratificationRequest.ProtoReflect.Descriptor instead.
 func (*GratificationRequest) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{42}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GratificationRequest) GetSmhcMensuel() float64 {
@@ -3754,7 +3848,7 @@ type ResultatGratification struct {
 
 func (x *ResultatGratification) Reset() {
 	*x = ResultatGratification{}
-	mi := &file_paie_v1_moteur_proto_msgTypes[43]
+	mi := &file_paie_v1_moteur_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3766,7 +3860,7 @@ func (x *ResultatGratification) String() string {
 func (*ResultatGratification) ProtoMessage() {}
 
 func (x *ResultatGratification) ProtoReflect() protoreflect.Message {
-	mi := &file_paie_v1_moteur_proto_msgTypes[43]
+	mi := &file_paie_v1_moteur_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3779,7 +3873,7 @@ func (x *ResultatGratification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResultatGratification.ProtoReflect.Descriptor instead.
 func (*ResultatGratification) Descriptor() ([]byte, []int) {
-	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{43}
+	return file_paie_v1_moteur_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ResultatGratification) GetSmhcMensuel() float64 {
@@ -3926,17 +4020,26 @@ const file_paie_v1_moteur_proto_rawDesc = "" +
 	"\bdate_fin\x18\x03 \x01(\tR\adateFin\"6\n" +
 	"\bHeureSup\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
-	"\x06nombre\x18\x02 \x01(\x01R\x06nombre\"\xa4\x01\n" +
+	"\x06nombre\x18\x02 \x01(\x01R\x06nombre\"{\n" +
+	"\vRegimePrime\x12\x10\n" +
+	"\x03its\x18\x01 \x01(\tR\x03its\x12\x12\n" +
+	"\x04cnps\x18\x02 \x01(\tR\x04cnps\x12)\n" +
+	"\x10franchise_heures\x18\x03 \x01(\x01R\x0ffranchiseHeures\x12\x1b\n" +
+	"\tpar_unite\x18\x04 \x01(\bR\bparUnite\"\xa3\x02\n" +
 	"\x05Prime\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1d\n" +
 	"\alibelle\x18\x02 \x01(\tH\x00R\alibelle\x88\x01\x01\x12\x18\n" +
 	"\amontant\x18\x03 \x01(\x01R\amontant\x12\x17\n" +
 	"\x04base\x18\x04 \x01(\x01H\x01R\x04base\x88\x01\x01\x12\x17\n" +
-	"\x04taux\x18\x05 \x01(\x01H\x02R\x04taux\x88\x01\x01B\n" +
+	"\x04taux\x18\x05 \x01(\x01H\x02R\x04taux\x88\x01\x01\x12'\n" +
+	"\x0ffrais_justifies\x18\x06 \x01(\bR\x0efraisJustifies\x12\x16\n" +
+	"\x06nombre\x18\a \x01(\x01R\x06nombre\x121\n" +
+	"\x06regime\x18\b \x01(\v2\x14.paie.v1.RegimePrimeH\x03R\x06regime\x88\x01\x01B\n" +
 	"\n" +
 	"\b_libelleB\a\n" +
 	"\x05_baseB\a\n" +
-	"\x05_taux\"v\n" +
+	"\x05_tauxB\t\n" +
+	"\a_regime\"v\n" +
 	"\n" +
 	"OptionPaie\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1d\n" +
@@ -4297,7 +4400,7 @@ func file_paie_v1_moteur_proto_rawDescGZIP() []byte {
 	return file_paie_v1_moteur_proto_rawDescData
 }
 
-var file_paie_v1_moteur_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_paie_v1_moteur_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_paie_v1_moteur_proto_goTypes = []any{
 	(*ValeurOptionnelle)(nil),          // 0: paie.v1.ValeurOptionnelle
 	(*Ligne)(nil),                      // 1: paie.v1.Ligne
@@ -4306,109 +4409,111 @@ var file_paie_v1_moteur_proto_goTypes = []any{
 	(*AbsenceSaisie)(nil),              // 4: paie.v1.AbsenceSaisie
 	(*AbsenceRh)(nil),                  // 5: paie.v1.AbsenceRh
 	(*HeureSup)(nil),                   // 6: paie.v1.HeureSup
-	(*Prime)(nil),                      // 7: paie.v1.Prime
-	(*OptionPaie)(nil),                 // 8: paie.v1.OptionPaie
-	(*Pret)(nil),                       // 9: paie.v1.Pret
-	(*SoldeToutCompte)(nil),            // 10: paie.v1.SoldeToutCompte
-	(*CalculerBulletinRequest)(nil),    // 11: paie.v1.CalculerBulletinRequest
-	(*CalculerBulletinResponse)(nil),   // 12: paie.v1.CalculerBulletinResponse
-	(*CalculerBulletinsRequest)(nil),   // 13: paie.v1.CalculerBulletinsRequest
-	(*ResultatBulletinLot)(nil),        // 14: paie.v1.ResultatBulletinLot
-	(*CalculerBulletinsResponse)(nil),  // 15: paie.v1.CalculerBulletinsResponse
-	(*SimulationAbsence)(nil),          // 16: paie.v1.SimulationAbsence
-	(*SimulerBulletinRequest)(nil),     // 17: paie.v1.SimulerBulletinRequest
-	(*CumulSimulation)(nil),            // 18: paie.v1.CumulSimulation
-	(*SimulerBulletinResponse)(nil),    // 19: paie.v1.SimulerBulletinResponse
-	(*CalculerItsRequest)(nil),         // 20: paie.v1.CalculerItsRequest
-	(*CalculerItsResponse)(nil),        // 21: paie.v1.CalculerItsResponse
-	(*ResoudreBrutRequest)(nil),        // 22: paie.v1.ResoudreBrutRequest
-	(*ResoudreBrutResponse)(nil),       // 23: paie.v1.ResoudreBrutResponse
-	(*MajorationHeureSupRequest)(nil),  // 24: paie.v1.MajorationHeureSupRequest
-	(*MajorationHeureSupResponse)(nil), // 25: paie.v1.MajorationHeureSupResponse
-	(*AvantageVehiculeRequest)(nil),    // 26: paie.v1.AvantageVehiculeRequest
-	(*ResultatVehicule)(nil),           // 27: paie.v1.ResultatVehicule
-	(*ParametresAvantages)(nil),        // 28: paie.v1.ParametresAvantages
-	(*AvantagesNatureSaisis)(nil),      // 29: paie.v1.AvantagesNatureSaisis
-	(*AvantagesNatureRequest)(nil),     // 30: paie.v1.AvantagesNatureRequest
-	(*ComposanteAvantage)(nil),         // 31: paie.v1.ComposanteAvantage
-	(*ResultatAvantagesNature)(nil),    // 32: paie.v1.ResultatAvantagesNature
-	(*TrancheIndemnite)(nil),           // 33: paie.v1.TrancheIndemnite
-	(*IndemniteRuptureRequest)(nil),    // 34: paie.v1.IndemniteRuptureRequest
-	(*ResultatIndemniteRupture)(nil),   // 35: paie.v1.ResultatIndemniteRupture
-	(*IndemniteDecesRequest)(nil),      // 36: paie.v1.IndemniteDecesRequest
-	(*ResultatIndemniteDeces)(nil),     // 37: paie.v1.ResultatIndemniteDeces
-	(*IndemniteFinCddRequest)(nil),     // 38: paie.v1.IndemniteFinCddRequest
-	(*ResultatFinCdd)(nil),             // 39: paie.v1.ResultatFinCdd
-	(*CongesPayesRequest)(nil),         // 40: paie.v1.CongesPayesRequest
-	(*ResultatConges)(nil),             // 41: paie.v1.ResultatConges
-	(*GratificationRequest)(nil),       // 42: paie.v1.GratificationRequest
-	(*ResultatGratification)(nil),      // 43: paie.v1.ResultatGratification
-	nil,                                // 44: paie.v1.CalculerBulletinRequest.ConstantesEntry
-	nil,                                // 45: paie.v1.SimulerBulletinRequest.ConstantesEntry
+	(*RegimePrime)(nil),                // 7: paie.v1.RegimePrime
+	(*Prime)(nil),                      // 8: paie.v1.Prime
+	(*OptionPaie)(nil),                 // 9: paie.v1.OptionPaie
+	(*Pret)(nil),                       // 10: paie.v1.Pret
+	(*SoldeToutCompte)(nil),            // 11: paie.v1.SoldeToutCompte
+	(*CalculerBulletinRequest)(nil),    // 12: paie.v1.CalculerBulletinRequest
+	(*CalculerBulletinResponse)(nil),   // 13: paie.v1.CalculerBulletinResponse
+	(*CalculerBulletinsRequest)(nil),   // 14: paie.v1.CalculerBulletinsRequest
+	(*ResultatBulletinLot)(nil),        // 15: paie.v1.ResultatBulletinLot
+	(*CalculerBulletinsResponse)(nil),  // 16: paie.v1.CalculerBulletinsResponse
+	(*SimulationAbsence)(nil),          // 17: paie.v1.SimulationAbsence
+	(*SimulerBulletinRequest)(nil),     // 18: paie.v1.SimulerBulletinRequest
+	(*CumulSimulation)(nil),            // 19: paie.v1.CumulSimulation
+	(*SimulerBulletinResponse)(nil),    // 20: paie.v1.SimulerBulletinResponse
+	(*CalculerItsRequest)(nil),         // 21: paie.v1.CalculerItsRequest
+	(*CalculerItsResponse)(nil),        // 22: paie.v1.CalculerItsResponse
+	(*ResoudreBrutRequest)(nil),        // 23: paie.v1.ResoudreBrutRequest
+	(*ResoudreBrutResponse)(nil),       // 24: paie.v1.ResoudreBrutResponse
+	(*MajorationHeureSupRequest)(nil),  // 25: paie.v1.MajorationHeureSupRequest
+	(*MajorationHeureSupResponse)(nil), // 26: paie.v1.MajorationHeureSupResponse
+	(*AvantageVehiculeRequest)(nil),    // 27: paie.v1.AvantageVehiculeRequest
+	(*ResultatVehicule)(nil),           // 28: paie.v1.ResultatVehicule
+	(*ParametresAvantages)(nil),        // 29: paie.v1.ParametresAvantages
+	(*AvantagesNatureSaisis)(nil),      // 30: paie.v1.AvantagesNatureSaisis
+	(*AvantagesNatureRequest)(nil),     // 31: paie.v1.AvantagesNatureRequest
+	(*ComposanteAvantage)(nil),         // 32: paie.v1.ComposanteAvantage
+	(*ResultatAvantagesNature)(nil),    // 33: paie.v1.ResultatAvantagesNature
+	(*TrancheIndemnite)(nil),           // 34: paie.v1.TrancheIndemnite
+	(*IndemniteRuptureRequest)(nil),    // 35: paie.v1.IndemniteRuptureRequest
+	(*ResultatIndemniteRupture)(nil),   // 36: paie.v1.ResultatIndemniteRupture
+	(*IndemniteDecesRequest)(nil),      // 37: paie.v1.IndemniteDecesRequest
+	(*ResultatIndemniteDeces)(nil),     // 38: paie.v1.ResultatIndemniteDeces
+	(*IndemniteFinCddRequest)(nil),     // 39: paie.v1.IndemniteFinCddRequest
+	(*ResultatFinCdd)(nil),             // 40: paie.v1.ResultatFinCdd
+	(*CongesPayesRequest)(nil),         // 41: paie.v1.CongesPayesRequest
+	(*ResultatConges)(nil),             // 42: paie.v1.ResultatConges
+	(*GratificationRequest)(nil),       // 43: paie.v1.GratificationRequest
+	(*ResultatGratification)(nil),      // 44: paie.v1.ResultatGratification
+	nil,                                // 45: paie.v1.CalculerBulletinRequest.ConstantesEntry
+	nil,                                // 46: paie.v1.SimulerBulletinRequest.ConstantesEntry
 }
 var file_paie_v1_moteur_proto_depIdxs = []int32{
-	2,  // 0: paie.v1.CalculerBulletinRequest.contrat:type_name -> paie.v1.ContratPaie
-	3,  // 1: paie.v1.CalculerBulletinRequest.salarie:type_name -> paie.v1.SalariePaie
-	44, // 2: paie.v1.CalculerBulletinRequest.constantes:type_name -> paie.v1.CalculerBulletinRequest.ConstantesEntry
-	4,  // 3: paie.v1.CalculerBulletinRequest.absences:type_name -> paie.v1.AbsenceSaisie
-	5,  // 4: paie.v1.CalculerBulletinRequest.absences_rh:type_name -> paie.v1.AbsenceRh
-	6,  // 5: paie.v1.CalculerBulletinRequest.heures_sup:type_name -> paie.v1.HeureSup
-	7,  // 6: paie.v1.CalculerBulletinRequest.primes:type_name -> paie.v1.Prime
-	8,  // 7: paie.v1.CalculerBulletinRequest.options:type_name -> paie.v1.OptionPaie
-	29, // 8: paie.v1.CalculerBulletinRequest.avantages_nature:type_name -> paie.v1.AvantagesNatureSaisis
-	9,  // 9: paie.v1.CalculerBulletinRequest.prets:type_name -> paie.v1.Pret
-	10, // 10: paie.v1.CalculerBulletinRequest.solde_tout_compte:type_name -> paie.v1.SoldeToutCompte
-	1,  // 11: paie.v1.CalculerBulletinResponse.lignes:type_name -> paie.v1.Ligne
-	11, // 12: paie.v1.CalculerBulletinsRequest.bulletins:type_name -> paie.v1.CalculerBulletinRequest
-	12, // 13: paie.v1.ResultatBulletinLot.bulletin:type_name -> paie.v1.CalculerBulletinResponse
-	14, // 14: paie.v1.CalculerBulletinsResponse.resultats:type_name -> paie.v1.ResultatBulletinLot
-	16, // 15: paie.v1.SimulerBulletinRequest.absences:type_name -> paie.v1.SimulationAbsence
-	6,  // 16: paie.v1.SimulerBulletinRequest.heures_sup:type_name -> paie.v1.HeureSup
-	7,  // 17: paie.v1.SimulerBulletinRequest.primes:type_name -> paie.v1.Prime
-	45, // 18: paie.v1.SimulerBulletinRequest.constantes:type_name -> paie.v1.SimulerBulletinRequest.ConstantesEntry
-	1,  // 19: paie.v1.SimulerBulletinResponse.lignes:type_name -> paie.v1.Ligne
-	18, // 20: paie.v1.SimulerBulletinResponse.cumuls:type_name -> paie.v1.CumulSimulation
-	28, // 21: paie.v1.AvantagesNatureSaisis.parametres:type_name -> paie.v1.ParametresAvantages
-	26, // 22: paie.v1.AvantagesNatureSaisis.vehicule:type_name -> paie.v1.AvantageVehiculeRequest
-	28, // 23: paie.v1.AvantagesNatureRequest.parametres:type_name -> paie.v1.ParametresAvantages
-	27, // 24: paie.v1.AvantagesNatureRequest.vehicule:type_name -> paie.v1.ResultatVehicule
-	31, // 25: paie.v1.ResultatAvantagesNature.composantes:type_name -> paie.v1.ComposanteAvantage
-	0,  // 26: paie.v1.IndemniteRuptureRequest.salaires_12_mois:type_name -> paie.v1.ValeurOptionnelle
-	33, // 27: paie.v1.ResultatIndemniteRupture.tranches:type_name -> paie.v1.TrancheIndemnite
-	0,  // 28: paie.v1.IndemniteDecesRequest.salaires_12_mois:type_name -> paie.v1.ValeurOptionnelle
-	33, // 29: paie.v1.ResultatIndemniteDeces.tranches:type_name -> paie.v1.TrancheIndemnite
-	0,  // 30: paie.v1.CongesPayesRequest.remunerations:type_name -> paie.v1.ValeurOptionnelle
-	11, // 31: paie.v1.MoteurPaie.CalculerBulletin:input_type -> paie.v1.CalculerBulletinRequest
-	13, // 32: paie.v1.MoteurPaie.CalculerBulletins:input_type -> paie.v1.CalculerBulletinsRequest
-	17, // 33: paie.v1.MoteurPaie.SimulerBulletin:input_type -> paie.v1.SimulerBulletinRequest
-	20, // 34: paie.v1.MoteurPaie.CalculerIts:input_type -> paie.v1.CalculerItsRequest
-	22, // 35: paie.v1.MoteurPaie.ResoudreBrutEtSursalaire:input_type -> paie.v1.ResoudreBrutRequest
-	24, // 36: paie.v1.MoteurPaie.MajorationHeureSup:input_type -> paie.v1.MajorationHeureSupRequest
-	26, // 37: paie.v1.MoteurPaie.CalculerAvantageVehicule:input_type -> paie.v1.AvantageVehiculeRequest
-	30, // 38: paie.v1.MoteurPaie.CalculerAvantagesNature:input_type -> paie.v1.AvantagesNatureRequest
-	34, // 39: paie.v1.MoteurPaie.CalculerIndemniteRupture:input_type -> paie.v1.IndemniteRuptureRequest
-	36, // 40: paie.v1.MoteurPaie.CalculerIndemniteDeces:input_type -> paie.v1.IndemniteDecesRequest
-	38, // 41: paie.v1.MoteurPaie.CalculerIndemniteFinCdd:input_type -> paie.v1.IndemniteFinCddRequest
-	40, // 42: paie.v1.MoteurPaie.CalculerCongesPayes:input_type -> paie.v1.CongesPayesRequest
-	42, // 43: paie.v1.MoteurPaie.CalculerGratification:input_type -> paie.v1.GratificationRequest
-	12, // 44: paie.v1.MoteurPaie.CalculerBulletin:output_type -> paie.v1.CalculerBulletinResponse
-	15, // 45: paie.v1.MoteurPaie.CalculerBulletins:output_type -> paie.v1.CalculerBulletinsResponse
-	19, // 46: paie.v1.MoteurPaie.SimulerBulletin:output_type -> paie.v1.SimulerBulletinResponse
-	21, // 47: paie.v1.MoteurPaie.CalculerIts:output_type -> paie.v1.CalculerItsResponse
-	23, // 48: paie.v1.MoteurPaie.ResoudreBrutEtSursalaire:output_type -> paie.v1.ResoudreBrutResponse
-	25, // 49: paie.v1.MoteurPaie.MajorationHeureSup:output_type -> paie.v1.MajorationHeureSupResponse
-	27, // 50: paie.v1.MoteurPaie.CalculerAvantageVehicule:output_type -> paie.v1.ResultatVehicule
-	32, // 51: paie.v1.MoteurPaie.CalculerAvantagesNature:output_type -> paie.v1.ResultatAvantagesNature
-	35, // 52: paie.v1.MoteurPaie.CalculerIndemniteRupture:output_type -> paie.v1.ResultatIndemniteRupture
-	37, // 53: paie.v1.MoteurPaie.CalculerIndemniteDeces:output_type -> paie.v1.ResultatIndemniteDeces
-	39, // 54: paie.v1.MoteurPaie.CalculerIndemniteFinCdd:output_type -> paie.v1.ResultatFinCdd
-	41, // 55: paie.v1.MoteurPaie.CalculerCongesPayes:output_type -> paie.v1.ResultatConges
-	43, // 56: paie.v1.MoteurPaie.CalculerGratification:output_type -> paie.v1.ResultatGratification
-	44, // [44:57] is the sub-list for method output_type
-	31, // [31:44] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	7,  // 0: paie.v1.Prime.regime:type_name -> paie.v1.RegimePrime
+	2,  // 1: paie.v1.CalculerBulletinRequest.contrat:type_name -> paie.v1.ContratPaie
+	3,  // 2: paie.v1.CalculerBulletinRequest.salarie:type_name -> paie.v1.SalariePaie
+	45, // 3: paie.v1.CalculerBulletinRequest.constantes:type_name -> paie.v1.CalculerBulletinRequest.ConstantesEntry
+	4,  // 4: paie.v1.CalculerBulletinRequest.absences:type_name -> paie.v1.AbsenceSaisie
+	5,  // 5: paie.v1.CalculerBulletinRequest.absences_rh:type_name -> paie.v1.AbsenceRh
+	6,  // 6: paie.v1.CalculerBulletinRequest.heures_sup:type_name -> paie.v1.HeureSup
+	8,  // 7: paie.v1.CalculerBulletinRequest.primes:type_name -> paie.v1.Prime
+	9,  // 8: paie.v1.CalculerBulletinRequest.options:type_name -> paie.v1.OptionPaie
+	30, // 9: paie.v1.CalculerBulletinRequest.avantages_nature:type_name -> paie.v1.AvantagesNatureSaisis
+	10, // 10: paie.v1.CalculerBulletinRequest.prets:type_name -> paie.v1.Pret
+	11, // 11: paie.v1.CalculerBulletinRequest.solde_tout_compte:type_name -> paie.v1.SoldeToutCompte
+	1,  // 12: paie.v1.CalculerBulletinResponse.lignes:type_name -> paie.v1.Ligne
+	12, // 13: paie.v1.CalculerBulletinsRequest.bulletins:type_name -> paie.v1.CalculerBulletinRequest
+	13, // 14: paie.v1.ResultatBulletinLot.bulletin:type_name -> paie.v1.CalculerBulletinResponse
+	15, // 15: paie.v1.CalculerBulletinsResponse.resultats:type_name -> paie.v1.ResultatBulletinLot
+	17, // 16: paie.v1.SimulerBulletinRequest.absences:type_name -> paie.v1.SimulationAbsence
+	6,  // 17: paie.v1.SimulerBulletinRequest.heures_sup:type_name -> paie.v1.HeureSup
+	8,  // 18: paie.v1.SimulerBulletinRequest.primes:type_name -> paie.v1.Prime
+	46, // 19: paie.v1.SimulerBulletinRequest.constantes:type_name -> paie.v1.SimulerBulletinRequest.ConstantesEntry
+	1,  // 20: paie.v1.SimulerBulletinResponse.lignes:type_name -> paie.v1.Ligne
+	19, // 21: paie.v1.SimulerBulletinResponse.cumuls:type_name -> paie.v1.CumulSimulation
+	29, // 22: paie.v1.AvantagesNatureSaisis.parametres:type_name -> paie.v1.ParametresAvantages
+	27, // 23: paie.v1.AvantagesNatureSaisis.vehicule:type_name -> paie.v1.AvantageVehiculeRequest
+	29, // 24: paie.v1.AvantagesNatureRequest.parametres:type_name -> paie.v1.ParametresAvantages
+	28, // 25: paie.v1.AvantagesNatureRequest.vehicule:type_name -> paie.v1.ResultatVehicule
+	32, // 26: paie.v1.ResultatAvantagesNature.composantes:type_name -> paie.v1.ComposanteAvantage
+	0,  // 27: paie.v1.IndemniteRuptureRequest.salaires_12_mois:type_name -> paie.v1.ValeurOptionnelle
+	34, // 28: paie.v1.ResultatIndemniteRupture.tranches:type_name -> paie.v1.TrancheIndemnite
+	0,  // 29: paie.v1.IndemniteDecesRequest.salaires_12_mois:type_name -> paie.v1.ValeurOptionnelle
+	34, // 30: paie.v1.ResultatIndemniteDeces.tranches:type_name -> paie.v1.TrancheIndemnite
+	0,  // 31: paie.v1.CongesPayesRequest.remunerations:type_name -> paie.v1.ValeurOptionnelle
+	12, // 32: paie.v1.MoteurPaie.CalculerBulletin:input_type -> paie.v1.CalculerBulletinRequest
+	14, // 33: paie.v1.MoteurPaie.CalculerBulletins:input_type -> paie.v1.CalculerBulletinsRequest
+	18, // 34: paie.v1.MoteurPaie.SimulerBulletin:input_type -> paie.v1.SimulerBulletinRequest
+	21, // 35: paie.v1.MoteurPaie.CalculerIts:input_type -> paie.v1.CalculerItsRequest
+	23, // 36: paie.v1.MoteurPaie.ResoudreBrutEtSursalaire:input_type -> paie.v1.ResoudreBrutRequest
+	25, // 37: paie.v1.MoteurPaie.MajorationHeureSup:input_type -> paie.v1.MajorationHeureSupRequest
+	27, // 38: paie.v1.MoteurPaie.CalculerAvantageVehicule:input_type -> paie.v1.AvantageVehiculeRequest
+	31, // 39: paie.v1.MoteurPaie.CalculerAvantagesNature:input_type -> paie.v1.AvantagesNatureRequest
+	35, // 40: paie.v1.MoteurPaie.CalculerIndemniteRupture:input_type -> paie.v1.IndemniteRuptureRequest
+	37, // 41: paie.v1.MoteurPaie.CalculerIndemniteDeces:input_type -> paie.v1.IndemniteDecesRequest
+	39, // 42: paie.v1.MoteurPaie.CalculerIndemniteFinCdd:input_type -> paie.v1.IndemniteFinCddRequest
+	41, // 43: paie.v1.MoteurPaie.CalculerCongesPayes:input_type -> paie.v1.CongesPayesRequest
+	43, // 44: paie.v1.MoteurPaie.CalculerGratification:input_type -> paie.v1.GratificationRequest
+	13, // 45: paie.v1.MoteurPaie.CalculerBulletin:output_type -> paie.v1.CalculerBulletinResponse
+	16, // 46: paie.v1.MoteurPaie.CalculerBulletins:output_type -> paie.v1.CalculerBulletinsResponse
+	20, // 47: paie.v1.MoteurPaie.SimulerBulletin:output_type -> paie.v1.SimulerBulletinResponse
+	22, // 48: paie.v1.MoteurPaie.CalculerIts:output_type -> paie.v1.CalculerItsResponse
+	24, // 49: paie.v1.MoteurPaie.ResoudreBrutEtSursalaire:output_type -> paie.v1.ResoudreBrutResponse
+	26, // 50: paie.v1.MoteurPaie.MajorationHeureSup:output_type -> paie.v1.MajorationHeureSupResponse
+	28, // 51: paie.v1.MoteurPaie.CalculerAvantageVehicule:output_type -> paie.v1.ResultatVehicule
+	33, // 52: paie.v1.MoteurPaie.CalculerAvantagesNature:output_type -> paie.v1.ResultatAvantagesNature
+	36, // 53: paie.v1.MoteurPaie.CalculerIndemniteRupture:output_type -> paie.v1.ResultatIndemniteRupture
+	38, // 54: paie.v1.MoteurPaie.CalculerIndemniteDeces:output_type -> paie.v1.ResultatIndemniteDeces
+	40, // 55: paie.v1.MoteurPaie.CalculerIndemniteFinCdd:output_type -> paie.v1.ResultatFinCdd
+	42, // 56: paie.v1.MoteurPaie.CalculerCongesPayes:output_type -> paie.v1.ResultatConges
+	44, // 57: paie.v1.MoteurPaie.CalculerGratification:output_type -> paie.v1.ResultatGratification
+	45, // [45:58] is the sub-list for method output_type
+	32, // [32:45] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_paie_v1_moteur_proto_init() }
@@ -4419,29 +4524,29 @@ func file_paie_v1_moteur_proto_init() {
 	file_paie_v1_moteur_proto_msgTypes[0].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[1].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[2].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[7].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[8].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[11].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[14].OneofWrappers = []any{
+	file_paie_v1_moteur_proto_msgTypes[9].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[12].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[15].OneofWrappers = []any{
 		(*ResultatBulletinLot_Bulletin)(nil),
 		(*ResultatBulletinLot_Erreur)(nil),
 	}
-	file_paie_v1_moteur_proto_msgTypes[17].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[20].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[28].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[18].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[21].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[29].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[30].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[32].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[34].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[31].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[33].OneofWrappers = []any{}
 	file_paie_v1_moteur_proto_msgTypes[35].OneofWrappers = []any{}
-	file_paie_v1_moteur_proto_msgTypes[40].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[36].OneofWrappers = []any{}
+	file_paie_v1_moteur_proto_msgTypes[41].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_paie_v1_moteur_proto_rawDesc), len(file_paie_v1_moteur_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   46,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

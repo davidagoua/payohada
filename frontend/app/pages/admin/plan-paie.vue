@@ -129,6 +129,11 @@ onMounted(() => {
               {{ item.libelle }}
             </template>
           </Column>
+          <Column header="Régime" header-class="px-6 py-3.5 text-left" body-class="px-6 py-4 text-xs text-slate-500 whitespace-nowrap">
+            <template #body="{ data: item }">
+              {{ item.type === 'B' && item.regime_its ? resumeRegime(item) : '—' }}
+            </template>
+          </Column>
           <Column header="Calcul" header-class="px-6 py-3.5 text-left" body-class="px-6 py-4 text-xs text-slate-500">
             <template #body="{ data: item }">
               {{ item.mode_calcul }}

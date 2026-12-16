@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.moteur import appeler, pb
 from app.schemas.bulletin import BulletinCumulRow, BulletinCumuls, LigneSimulationOut, SimulationInput, SimulationOut
 from app.services.payroll import constantes_actives, ligne_depuis_pb
+from app.services.regimes_primes import ajouter_primes, regimes_des_primes
 
 
 def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
@@ -40,14 +41,7 @@ def simuler_bulletin(sim_in: SimulationInput, db: Session) -> SimulationOut:
         requete.absences.add(code=a.code or "", nbr_heures=float(a.nbr_heures or 0.0), nbr_jours=float(a.nbr_jours or 0.0))
     for hs in sim_in.heures_sup:
         requete.heures_sup.add(code=hs.code or "", nombre=float(hs.nombre or 0.0))
-    for prime in sim_in.primes:
-        p = requete.primes.add(code=prime.code or "", montant=float(prime.montant or 0.0))
-        if prime.libelle is not None:
-            p.libelle = prime.libelle
-        if prime.base is not None:
-            p.base = float(prime.base)
-        if prime.taux is not None:
-            p.taux = float(prime.taux)
+    ajouter_primes(requete, sim_in.primes, regimes_des_primes(db, sim_in.primes))
 
     r = appeler("SimulerBulletin", requete)
 

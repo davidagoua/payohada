@@ -257,6 +257,25 @@ Même brut, marié(e) avec 2 enfants (3 parts) :
   simulateur, afin que les deux donnent toujours le même résultat.
 - La RICF unitaire reste paramétrable par la constante `RICF_MONTANT`
   (écran Administration → Constantes).
+- Indemnité de transport (`moteur-paie/internal/calcul/primes.go`) et dotation téléphonique
+  du contrat : hors du brut et de toutes les bases (ITS, taxes patronales,
+  CNPS), sans plafond, et affichées tout au bas du bulletin. Choix du projet :
+  l'arrêté n° 2020-012/MEPS/CAB du 30 janvier 2020 n'exonère le transport que
+  jusqu'à 30 000 F (Abidjan), 24 000 F (Bouaké) ou 20 000 F (ailleurs).
+  Le montant du contrat vaut pour 26 jours ouvrables et se verse au prorata des
+  jours travaillés : 26 moins les absences et congés du mois, hors dimanches.
+  Une prime dont le code contient `TRANSPORT` est versée telle que saisie, sur
+  sa propre ligne (`TRANSPORT_PRIME`).
+- Régime des primes (même fichier), réglé par rubrique dans
+  le plan de paie ; sans réglage, une prime est soumise en totalité :
+  - frais d'emploi (représentation, déplacement, mission, tenue, outillage…) :
+    exonérés d'ITS dans la limite commune de 10 % de la rémunération totale en
+    espèces, hors transport et téléphone (art. 116-1° du CGI), et seulement si la
+    prime est cochée « frais justifiés » ;
+  - franchises CNPS en SMIG horaire (SMIG / 173,33) : panier 3 par panier,
+    salissure 13, tenue 7, outillage 10 par mois ;
+  - frais réels justifiés : hors des deux bases.
+  Les primes de panier et de salissure restent imposables à l'ITS en totalité.
 - Le champ `bulletins_paie.net_imposable` porte désormais la base retenue
   (le brut imposable) ; il est libellé « Brut imposable (ITS) » dans l'IHM et
   les états.

@@ -44,13 +44,9 @@ const fetchDetails = async () => {
     // 5. Fetch Bulletin details (includes lines and cumuls)
     bulletin.value = await get(`/bulletins/${route.params.id}`)
 
-    // Find Acompte from lines
-    const acompteLine = (bulletin.value.lignes || []).find(l => l.code === 'ACOMPTE')
-    if (acompteLine) {
-      acompteMontant.value = acompteLine.montant_cs || 0
-    } else {
-      acompteMontant.value = 0
-    }
+    // Part saisie seulement : la ligne ACOMPTE comprend aussi les demandes
+    // validées, que le moteur ajoute à chaque calcul.
+    acompteMontant.value = bulletin.value.acompte_saisi || 0
 
     // 7. Fetch all contract bulletins (for switcher)
     await fetchAllBulletins()

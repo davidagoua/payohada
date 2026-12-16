@@ -106,19 +106,37 @@ class HeureSup(_message.Message):
     nombre: float
     def __init__(self, code: _Optional[str] = ..., nombre: _Optional[float] = ...) -> None: ...
 
+class RegimePrime(_message.Message):
+    __slots__ = ("its", "cnps", "franchise_heures", "par_unite")
+    ITS_FIELD_NUMBER: _ClassVar[int]
+    CNPS_FIELD_NUMBER: _ClassVar[int]
+    FRANCHISE_HEURES_FIELD_NUMBER: _ClassVar[int]
+    PAR_UNITE_FIELD_NUMBER: _ClassVar[int]
+    its: str
+    cnps: str
+    franchise_heures: float
+    par_unite: bool
+    def __init__(self, its: _Optional[str] = ..., cnps: _Optional[str] = ..., franchise_heures: _Optional[float] = ..., par_unite: bool = ...) -> None: ...
+
 class Prime(_message.Message):
-    __slots__ = ("code", "libelle", "montant", "base", "taux")
+    __slots__ = ("code", "libelle", "montant", "base", "taux", "frais_justifies", "nombre", "regime")
     CODE_FIELD_NUMBER: _ClassVar[int]
     LIBELLE_FIELD_NUMBER: _ClassVar[int]
     MONTANT_FIELD_NUMBER: _ClassVar[int]
     BASE_FIELD_NUMBER: _ClassVar[int]
     TAUX_FIELD_NUMBER: _ClassVar[int]
+    FRAIS_JUSTIFIES_FIELD_NUMBER: _ClassVar[int]
+    NOMBRE_FIELD_NUMBER: _ClassVar[int]
+    REGIME_FIELD_NUMBER: _ClassVar[int]
     code: str
     libelle: str
     montant: float
     base: float
     taux: float
-    def __init__(self, code: _Optional[str] = ..., libelle: _Optional[str] = ..., montant: _Optional[float] = ..., base: _Optional[float] = ..., taux: _Optional[float] = ...) -> None: ...
+    frais_justifies: bool
+    nombre: float
+    regime: RegimePrime
+    def __init__(self, code: _Optional[str] = ..., libelle: _Optional[str] = ..., montant: _Optional[float] = ..., base: _Optional[float] = ..., taux: _Optional[float] = ..., frais_justifies: bool = ..., nombre: _Optional[float] = ..., regime: _Optional[_Union[RegimePrime, _Mapping]] = ...) -> None: ...
 
 class OptionPaie(_message.Message):
     __slots__ = ("code", "libelle", "valeur_numerique")

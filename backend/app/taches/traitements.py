@@ -44,7 +44,7 @@ def calcul_paie(db: Session, tache: Tache, avancement: Avancement) -> dict:
 
     calcules, erreurs = 0, []
     for fait, paquet in enumerate(_decouper(contrat_ids, PAQUET_CALCUL)):
-        issues = calculer_bulletins(db, [(cid, mois, annee, 0.0) for cid in paquet])
+        issues = calculer_bulletins(db, [(cid, mois, annee, None) for cid in paquet])
         reussis = [b.id for b in issues if isinstance(b, BulletinPaie)]
         calcules += len(reussis)
         if commentaire and reussis:
