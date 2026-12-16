@@ -1504,6 +1504,15 @@ ALTER TABLE salaries
     ADD COLUMN IF NOT EXISTS mode_paiement_id INTEGER REFERENCES modes_paiement(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS ix_salaries_mode_paiement ON salaries (mode_paiement_id);
 
+-- Une base créée par create_tables.py (instances de la Console) n'a pas ces
+-- valeurs par défaut : l'ORM les pose lui-même. Sans elles, l'INSERT ci-dessous
+-- viole NOT NULL, même quand les codes existent déjà.
+ALTER TABLE modes_paiement
+    ALTER COLUMN est_actif SET DEFAULT TRUE,
+    ALTER COLUMN ordre SET DEFAULT 0,
+    ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP,
+    ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+
 -- Modes proposés au départ ; l'administrateur plateforme les complète ou les
 -- désactive ensuite. Sans effet si les codes existent déjà.
 INSERT INTO modes_paiement (code, libelle, description, ordre) VALUES
