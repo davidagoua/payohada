@@ -25,10 +25,37 @@ let dernierEnrichissement = { jeton: null as string | null, date: 0 }
 /** Intervalle minimal entre deux appels identiques à `/auth/me`. */
 const ENRICHISSEMENT_MIN_INTERVALLE_MS = 5000
 
+/** Configuration Supabase lue dans `/env.json` (instances de la Console). */
+let configExecution: { url: string, key: string } | null = null
+let chargementConfig: Promise<void> | null = null
+
+/**
+ * Charge `/env.json` une seule fois. Les cabinets de la Console partagent la
+ * même image : la clé publique de leur Supabase ne peut pas être compilée
+ * dedans. En cas d'échec, seul le repli Supabase est désactivé ; la connexion
+ * par l'API reste possible.
+ */
+const chargerConfig = (active: boolean): Promise<void> => {
+  if (!active || typeof window === 'undefined') return Promise.resolve()
+  if (!chargementConfig) {
+    chargementConfig = $fetch<{ supabaseUrl?: string, supabaseAnonKey?: string }>('/env.json')
+      .then((env) => {
+        configExecution = {
+          url: env?.supabaseUrl || window.location.origin,
+          key: env?.supabaseAnonKey || ''
+        }
+      })
+      .catch((e) => {
+        console.warn('Configuration /env.json illisible:', e)
+        configExecution = { url: '', key: '' }
+      })
+  }
+  return chargementConfig
+}
+
 export const useSupabase = () => {
   const config = useRuntimeConfig()
-  const url = config.public.supabaseUrl
-  const key = config.public.supabaseAnonKey
+  const runtime = !!config.public.supabaseRuntime
 
   const user = useState<any>('sb-user', () => null)
   const token = useState<string | null>('sb-token', () => null)
@@ -38,6 +65,8 @@ export const useSupabase = () => {
   /** Retourne le client unique, en le créant au premier usage réel. */
   const obtenirClient = () => {
     if (clientSingleton) return clientSingleton
+    const url = runtime ? configExecution?.url : config.public.supabaseUrl
+    const key = runtime ? configExecution?.key : config.public.supabaseAnonKey
     if (typeof window === 'undefined' || !url || !key) return null
     clientSingleton = createClient(url, key, {
       auth: {
@@ -48,6 +77,12 @@ export const useSupabase = () => {
       }
     })
     return clientSingleton
+  }
+
+  /** Client unique, une fois la configuration d'exécution chargée. */
+  const clientPret = async () => {
+    await chargerConfig(runtime)
+    return obtenirClient()
   }
 
   /**
@@ -159,7 +194,7 @@ export const useSupabase = () => {
       effacerSession()
     }
 
-    const supabase = obtenirClient()
+    const supabase = await clientPret()
     if (!supabase) {
       initialized.value = true
       return
@@ -265,7 +300,7 @@ export const useSupabase = () => {
       }
 
       // 2. Supabase production
-      const supabase = obtenirClient()
+      const supabase = await clientPret()
       if (!supabase) {
         return { error: 'Service d\'authentification non disponible.' }
       }
@@ -340,7 +375,7 @@ export const useSupabase = () => {
   const signup = async (email: string, password: string, metadata?: any) => {
     loading.value = true
     try {
-      const supabase = obtenirClient()
+      const supabase = await clientPret()
       if (!supabase) {
         return { error: 'Service d\'authentification non disponible.' }
       }
@@ -366,7 +401,7 @@ export const useSupabase = () => {
   const logout = async () => {
     loading.value = true
     try {
-      const supabase = obtenirClient()
+      const supabase = await clientPret()
       if (supabase) {
         await supabase.auth.signOut()
       }
@@ -398,7 +433,7 @@ export const useSupabase = () => {
         }
       })
 
-      const supabase = obtenirClient()
+      const supabase = await clientPret()
       if (supabase) {
         try {
           await supabase.auth.updateUser({ password: newPassword })

@@ -1,10 +1,12 @@
 import logging
 import os
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.routers import (
@@ -12,8 +14,9 @@ from app.routers import (
     constantes, plan_paie, reclamations, secteurs, salaries_hr, departements,
     import_export_excel, calculs_ci, editions, demandes, admin, imports, platform,
     modes_paiement, declarations_cnps, declarations_annuelles,
+    internal,
 )
-from app.database import Base, engine, SessionLocal
+from app.database import Base, engine, SessionLocal, get_db
 from app.database_seeder import seed_database
 
 logger = logging.getLogger("app")
@@ -137,6 +140,18 @@ api_router.include_router(platform.router)
 api_router.include_router(modes_paiement.router)
 api_router.include_router(declarations_cnps.router)
 api_router.include_router(declarations_annuelles.router)
+api_router.include_router(internal.router)
+
+
+@api_router.get("/health", tags=["Santé"], include_in_schema=False)
+def health(db: Session = Depends(get_db)):
+    """Sonde de santé : 200 si l'API répond et joint sa base, 503 sinon."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001 — une sonde ne doit jamais lever
+        return JSONResponse(status_code=503, content={"status": "ko", "database": "injoignable"})
+    return {"status": "ok"}
+
 
 app.include_router(api_router)
 

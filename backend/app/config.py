@@ -27,6 +27,14 @@ SECRETS_PUBLICS = frozenset({
 class Settings(BaseSettings):
     # Base de données (SQLite par défaut pour le développement)
     DATABASE_URL: str = "sqlite:///./paie.db"
+    # Pool de connexions SQLAlchemy. Les instances provisionnées par la Console
+    # utilisent 2 + 3 pour ménager le serveur.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+
+    # Clé partagée avec la Console de provisioning pour /api/v1/internal/*.
+    # Vide = endpoints désactivés (404).
+    INTERNAL_SERVICE_KEY: str = ""
 
     # JWT / Supabase — AUCUNE valeur par défaut : à fournir via l'environnement.
     # SUPABASE_JWT_SECRET est la clé de signature HS256 : sa fuite permet de

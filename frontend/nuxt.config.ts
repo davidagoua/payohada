@@ -71,6 +71,9 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl,
       supabaseAnonKey: process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY || '',
+      //: Image commune à tous les cabinets de la Console : l'adresse et la clé
+      //: Supabase sont lues dans /env.json, servi par le Caddy du cabinet.
+      supabaseRuntime: process.env.NUXT_PUBLIC_SUPABASE_RUNTIME === 'true',
       apiBase,
       bugsinkDsn,
       //: Étiquette d'environnement jointe aux événements d'erreur.
